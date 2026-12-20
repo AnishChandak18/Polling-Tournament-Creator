@@ -122,10 +122,16 @@ export async function setMatchWinnerForOwner(input: {
 
   const match = await prisma.match.findFirst({
     where: { id: matchId, tournamentId },
-    select: { id: true, team1: true, team2: true },
+    select: { id: true, team1: true, team2: true, matchDate: true },
   });
   if (!match) {
     throw new HttpError("Match not found", 404);
+  }
+
+  // A result can only be recorded once the match has started; setting one earlier
+  // would reveal a "winner" while members can still vote.
+  if (match.matchDate.getTime() > Date.now()) {
+    throw new HttpError("You can only set a result after the match has started", 400);
   }
 
   if (![match.team1, match.team2].includes(winnerTeam)) {

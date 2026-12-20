@@ -14,8 +14,15 @@ export async function createVoteForCurrentUser(input: {
     throw new HttpError("matchId and teamVoted are required", 400);
   }
 
-  const match = await prisma.match.findUnique({
-    where: { id: matchId },
+  // Only members (or the owner) of the match's circle may vote. Non-members get the
+  // same 404 as a missing match so circle/match ids can't be probed.
+  const match = await prisma.match.findFirst({
+    where: {
+      id: matchId,
+      tournament: {
+        OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }],
+      },
+    },
     select: { id: true, status: true, matchDate: true, team1: true, team2: true },
   });
   if (!match) {
