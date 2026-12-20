@@ -1,0 +1,16 @@
+{
+  "commentaryList": [
+    {
+      "commText": "B0$ to Kohli, FOUR, driven through the covers",
+      "timestamp": 1774719000000,
+      "ballNbr": 98,
+      "overNumber": 16.2,
+      "inningsId": 2,
+      "event": "FOUR",
+      "commentaryFormats": { "bold": { "formatId": ["B0$"], "formatValue": ["Narine"] } }
+    },
+    { "commText": "Strategic timeout", "timestamp": 1774718900000, "inningsId": 2, "event": "NONE" }
+  ],
+  "matchHeader": { "matchId": 900001, "state": "In Progress", "status": "RCB need 4 runs in 22 balls" },
+  "miniscore": { "inningsId": 2, "batTeam": { "teamId": 63, "teamScore": 171, "teamWkts": 3 } }
+}

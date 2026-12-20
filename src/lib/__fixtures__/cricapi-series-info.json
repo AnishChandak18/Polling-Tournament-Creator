@@ -1,0 +1,39 @@
+{
+  "apikey": "redacted",
+  "data": {
+    "info": { "id": "1d7f5a2e-3b4c-4d5e-8f90-a1b2c3d4e5f6", "name": "Indian Premier League 2026", "startdate": "2026-03-28", "enddate": "May 31", "matches": 74 },
+    "matchList": [
+      {
+        "id": "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "Kolkata Knight Riders vs Royal Challengers Bengaluru, 1st Match, Indian Premier League 2026",
+        "matchType": "t20",
+        "status": "Royal Challengers Bengaluru won by 7 wkts",
+        "venue": "Eden Gardens, Kolkata",
+        "date": "2026-03-28",
+        "dateTimeGMT": "2026-03-28T14:00:00",
+        "teams": ["Kolkata Knight Riders", "Royal Challengers Bengaluru"],
+        "teamInfo": [
+          { "name": "Kolkata Knight Riders", "shortname": "KKR", "img": "" },
+          { "name": "Royal Challengers Bengaluru", "shortname": "RCB", "img": "" }
+        ],
+        "fantasyEnabled": true,
+        "matchStarted": true,
+        "matchEnded": true
+      },
+      {
+        "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+        "name": "Tbc vs Tbc, Final, Indian Premier League 2026",
+        "matchType": "t20",
+        "status": "Match not started",
+        "venue": "Narendra Modi Stadium, Ahmedabad",
+        "date": "2026-05-31",
+        "dateTimeGMT": "2026-05-31T14:00:00",
+        "teams": ["Tbc", "Tbc"],
+        "matchStarted": false,
+        "matchEnded": false
+      }
+    ]
+  },
+  "status": "success",
+  "info": { "hitsToday": 3, "hitsUsed": 1, "hitsLimit": 100, "credits": 0, "server": 1 }
+}
