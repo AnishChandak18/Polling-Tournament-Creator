@@ -10,6 +10,7 @@ import {
 } from "@/lib/circle-match-card-format";
 import type { MatchDisplayMeta } from "@/lib/match-display";
 import { getTeamLogoByName } from "@/lib/team-logos";
+import { isUnderdogPick, type PickSplit } from "@/lib/scoring";
 
 const matchDateFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
@@ -34,10 +35,50 @@ function venueLine(
   return parts.length ? parts.join(" · ") : null;
 }
 
+/** How the circle picked, shown once voting has locked. */
+function PickSplitBar({
+  split,
+  team1,
+  label1,
+  label2,
+}: {
+  split: PickSplit;
+  team1: string;
+  label1: string;
+  label2: string;
+}) {
+  const n1 = split.byTeam[team1] ?? 0;
+  const pct1 = Math.round((n1 / split.total) * 100);
+  const pct2 = 100 - pct1;
+  return (
+    <div className="mb-4" aria-label={`Circle picks: ${label1} ${pct1}%, ${label2} ${pct2}%`}>
+      <div className="mb-1 flex justify-between font-headline text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+        <span>
+          {label1} {pct1}%
+        </span>
+        <span className="text-zinc-600">
+          {split.total} {split.total === 1 ? "pick" : "picks"}
+        </span>
+        <span>
+          {pct2}% {label2}
+        </span>
+      </div>
+      <div className="flex h-1.5 overflow-hidden rounded-full bg-zinc-800">
+        <div className="bg-primary" style={{ width: `${pct1}%` }} />
+        <div className="bg-zinc-500" style={{ width: `${pct2}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const chip = "ml-2 rounded-sm px-2 py-0.5 text-[10px] font-black uppercase";
+
 export default function MatchVoteCard({
   tournamentId,
   match,
   existingVoteTeam,
+  existingDoubled = false,
+  pickSplit = null,
   canVote,
 }: {
   /** The circle this pick is for (picks are per circle). */
@@ -53,6 +94,10 @@ export default function MatchVoteCard({
     displayMeta?: MatchDisplayMeta | null;
   };
   existingVoteTeam?: string | null;
+  /** This pick is the player's double-up for the week. */
+  existingDoubled?: boolean;
+  /** The circle's picks per team; only sent once voting has locked. */
+  pickSplit?: PickSplit | null;
   canVote: boolean;
 }) {
   const router = useRouter();
@@ -79,13 +124,21 @@ export default function MatchVoteCard({
 
   const winnerLabel = match.winnerTeam?.trim() || null;
 
-  async function vote(teamVoted: string) {
+  const underdog =
+    Boolean(existingVoteTeam && pickSplit && pickSplit.total > 0) &&
+    isUnderdogPick(pickSplit!, existingVoteTeam!);
+  const split =
+    pickSplit && pickSplit.total > 0 ? (
+      <PickSplitBar split={pickSplit} team1={match.team1} label1={t1} label2={t2} />
+    ) : null;
+
+  async function vote(teamVoted: string, doubled?: boolean) {
     if (loading || !canVote) return;
     setLoading(true);
     setError(null);
 
     try {
-      await submitVote({ tournamentId, matchId: match.id, teamVoted });
+      await submitVote({ tournamentId, matchId: match.id, teamVoted, doubled });
       await router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error");
@@ -121,7 +174,7 @@ export default function MatchVoteCard({
             </div>
           ) : (
             <div className="font-headline text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-              +1 pt if correct
+              {existingDoubled ? "+2 pts if correct" : "+1 pt if correct"}
             </div>
           )}
         </div>
@@ -188,6 +241,8 @@ export default function MatchVoteCard({
           {venue ? ` · ${venue}` : ""}
         </p>
 
+        {!canVote ? split : null}
+
         {isFinished ? (
           <div className="space-y-3 border-t border-zinc-800/80 pt-4">
             <div className="rounded-sm border border-primary/30 bg-primary/10 px-3 py-2 text-center">
@@ -211,13 +266,15 @@ export default function MatchVoteCard({
                 {winnerLabel &&
                 existingVoteTeam.trim().toLowerCase() ===
                   winnerLabel.trim().toLowerCase() ? (
-                  <span className="ml-2 rounded-sm bg-primary/20 px-2 py-0.5 text-[10px] font-black uppercase text-primary">
-                    Correct
-                  </span>
+                  <>
+                    <span className={`${chip} bg-primary/20 text-primary`}>Correct</span>
+                    {underdog ? <span className={`${chip} bg-amber-400/20 text-amber-300`}>Underdog +1</span> : null}
+                    {existingDoubled ? <span className={`${chip} bg-sky-400/20 text-sky-300`}>Double +1</span> : null}
+                  </>
                 ) : winnerLabel ? (
-                  <span className="ml-2 rounded-sm bg-zinc-800 px-2 py-0.5 text-[10px] font-black uppercase text-zinc-500">
-                    Miss
-                  </span>
+                  <span className={`${chip} bg-zinc-800 text-zinc-500`}>Miss</span>
+                ) : existingDoubled ? (
+                  <span className={`${chip} bg-sky-400/20 text-sky-300`}>Doubled</span>
                 ) : null}
               </p>
             ) : (
@@ -273,6 +330,24 @@ export default function MatchVoteCard({
                 >
                   Vote {t2}
                 </button>
+                {voted ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    aria-pressed={existingDoubled}
+                    onClick={() => vote(existingVoteTeam!, !existingDoubled)}
+                    className={[
+                      "col-span-2 border px-4 py-2 font-headline text-[10px] font-bold uppercase tracking-widest transition-all disabled:opacity-50",
+                      existingDoubled
+                        ? "border-sky-400/60 bg-sky-400/10 text-sky-300"
+                        : "border-zinc-700 bg-transparent text-zinc-400 hover:border-sky-400/60 hover:text-sky-300",
+                    ].join(" ")}
+                  >
+                    {existingDoubled
+                      ? "Doubled: +2 if right · tap to undo"
+                      : "Double this pick (1 per week)"}
+                  </button>
+                ) : null}
               </div>
             ) : match.status === "UPCOMING" ? (
               <div className="col-span-2 border border-zinc-800 bg-zinc-950/50 px-3 py-3 text-center font-headline text-xs text-zinc-500">
@@ -282,6 +357,7 @@ export default function MatchVoteCard({
                     <span className="font-bold text-primary">
                       {existingVoteTeam}
                     </span>
+                    {existingDoubled ? <span className={`${chip} bg-sky-400/20 text-sky-300`}>Doubled</span> : null}
                     <span className="mt-1 block text-[10px] uppercase tracking-widest">
                       Locked — voting closed 30 minutes before kickoff.
                     </span>

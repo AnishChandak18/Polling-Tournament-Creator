@@ -25,9 +25,9 @@
     "dev:local": "dotenv -e .env.localdev -- next dev",
     "db:local:up": "docker compose up -d --wait db",
     "db:local:down": "docker compose down",
-    "db:local:push": "node scripts/local-db.mjs push",
-    "db:local:seed": "node scripts/local-db.mjs seed",
-    "db:local:reset": "node scripts/local-db.mjs reset",
+    "db:local:push": "node --import tsx scripts/local-db.mjs push",
+    "db:local:seed": "node --import tsx scripts/local-db.mjs seed",
+    "db:local:reset": "node --import tsx scripts/local-db.mjs reset",
     "db:local:studio": "dotenv -e .env.localdev -- prisma studio",
     "db:local:wipe": "docker compose down -v",
     "sync:local": "node scripts/run-sync.mjs"
@@ -42,7 +42,8 @@
     "prisma": "^6.19.2",
     "react": "^18",
     "react-dom": "^18",
-    "tailwind-merge": "^3.5.0"
+    "tailwind-merge": "^3.5.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@next/bundle-analyzer": "^16.2.4",
@@ -52,11 +53,13 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "@types/web-push": "^3.6.4",
     "dotenv-cli": "^8.0.0",
     "eslint": "^9.39.4",
     "knip": "^5.88.1",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "typescript-eslint": "^8.46.0",
     "vitest": "^3.2.7"

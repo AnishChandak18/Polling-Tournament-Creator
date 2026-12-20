@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { runScheduledSync, type SyncJob } from "@/services/server/api/sync";
+import { SYNC_JOBS, runScheduledSync, type SyncJob } from "@/services/server/api/sync";
 
 /**
  * Scheduled fixture + result sync. Called by GitHub Actions every 10 minutes during match
@@ -10,8 +10,9 @@ import { runScheduledSync, type SyncJob } from "@/services/server/api/sync";
  * automatically when the CRON_SECRET environment variable is set on the project.
  *
  *   ?job=results   statuses + results only (cheap; no API call unless a match is pending)
+ *   ?job=matchday  results, then "picks lock soon" push reminders
  *   ?job=fixtures  refresh the schedule only
- *   (default)      both
+ *   (default)      all of it
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,9 +27,8 @@ function authorized(request: Request): boolean {
 }
 
 function parseJob(value: string | null): SyncJob | null {
-  if (value === null || value === "" || value === "all") return "all";
-  if (value === "fixtures" || value === "results") return value;
-  return null;
+  if (value === null || value === "") return "all";
+  return (SYNC_JOBS as readonly string[]).includes(value) ? (value as SyncJob) : null;
 }
 
 async function handle(request: Request) {
@@ -37,7 +37,7 @@ async function handle(request: Request) {
   }
   const job = parseJob(new URL(request.url).searchParams.get("job"));
   if (!job) {
-    return NextResponse.json({ error: "job must be all, fixtures or results" }, { status: 400 });
+    return NextResponse.json({ error: `job must be one of: ${SYNC_JOBS.join(", ")}` }, { status: 400 });
   }
 
   try {

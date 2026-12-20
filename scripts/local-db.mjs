@@ -3,9 +3,9 @@
  * Local development database helper. Always reads .env.localdev and REFUSES to run unless
  * DATABASE_URL and DIRECT_URL point at this machine, so it can never reset or seed Supabase.
  *
- *   node scripts/local-db.mjs push    # create/update tables from prisma/schema.prisma
- *   node scripts/local-db.mjs seed    # empty the app tables and load seed data
- *   node scripts/local-db.mjs reset   # push, then seed (the usual "fresh data" command)
+ *   node --import tsx scripts/local-db.mjs push    # create/update tables from prisma/schema.prisma
+ *   node --import tsx scripts/local-db.mjs seed    # empty the app tables and load seed data
+ *   node --import tsx scripts/local-db.mjs reset   # push, then seed (the usual "fresh data" command)
  *
  * For a completely empty database (e.g. after a schema change push can't apply),
  * delete the Docker volume: npm run db:local:wipe, then db:local:up and db:local:reset.
@@ -48,7 +48,7 @@ function assertLocal(name, url) {
 
 const command = process.argv[2];
 if (!["push", "seed", "reset"].includes(command)) {
-  console.error("Usage: node scripts/local-db.mjs <push|seed|reset>");
+  console.error("Usage: node --import tsx scripts/local-db.mjs <push|seed|reset>");
   process.exit(1);
 }
 if (!existsSync(ENV_FILE)) {
