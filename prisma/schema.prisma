@@ -23,22 +23,22 @@ enum MatchStatus {
   UPCOMING
   LIVE
   COMPLETED
+  /// Finished without a winner (washed out / abandoned). Scores nothing.
+  NO_RESULT
 }
 
 model User {
-  id         String   @id @default(cuid())
-  supabaseId String   @unique
-  email      String   @unique
-  name       String?
+  id                    String    @id @default(cuid())
+  supabaseId            String    @unique
+  email                 String    @unique
+  name                  String?
   /// Public handle (unique when set).
-  username   String?  @unique
-  avatarUrl  String?
-  /// Last successful IPL fixture sync for this user (throttles repeat work).
-  lastFixtureSyncAt DateTime?
+  username              String?   @unique
+  avatarUrl             String?
   /// Set when user finishes onboarding (username/settings step).
   onboardingCompletedAt DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   tournamentsOwned Tournament[]       @relation("TournamentOwner")
   memberships      TournamentMember[]
@@ -46,23 +46,23 @@ model User {
 }
 
 model Tournament {
-  id        String           @id @default(cuid())
-  name      String
-  season    String
-  type      TournamentType   @default(IPL)
-  status    TournamentStatus @default(UPCOMING)
-  ownerId   String
+  id                   String           @id @default(cuid())
+  name                 String
+  season               String
+  type                 TournamentType   @default(IPL)
+  status               TournamentStatus @default(UPCOMING)
+  ownerId              String
   /// Human-friendly circle code users can type on `/join`.
-  joinCode              String    @unique
+  joinCode             String           @unique
   /// Opaque invite token for `/join?t=...` (rotated by owner).
-  inviteToken           String?   @unique
-  inviteTokenCreatedAt  DateTime?
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  inviteToken          String?          @unique
+  inviteTokenCreatedAt DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
-  owner   User              @relation("TournamentOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  owner   User               @relation("TournamentOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members TournamentMember[]
-  matches  Match[]
+  votes   Vote[]
 
   @@index([ownerId])
 }
@@ -82,39 +82,44 @@ model TournamentMember {
   @@index([userId])
 }
 
+/// One row per real IPL fixture, shared by every circle. A circle shows the matches
+/// whose `season` equals its own `Tournament.season`.
 model Match {
-  id           String      @id @default(cuid())
-  tournamentId String
-  iplMatchId   String?
-  matchDate    DateTime
-  venue        String?
-  team1        String
-  team2        String
+  id          String      @id @default(cuid())
+  iplMatchId  String?     @unique
+  /// IPL season year, e.g. "2027" (the calendar year of the match).
+  season      String
+  matchDate   DateTime
+  venue       String?
+  team1       String
+  team2       String
   /// RapidAPI schedule fields: schedule day, matchDesc, format, series, venue city/country, short team names
-  displayMeta  Json?
-  status       MatchStatus @default(UPCOMING)
-  winnerTeam   String?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  displayMeta Json?
+  status      MatchStatus @default(UPCOMING)
+  winnerTeam  String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  votes Vote[]
+
+  @@index([season, matchDate])
+  @@index([status, matchDate])
+}
+
+/// A pick is per circle: the same user can back different teams in different circles.
+model Vote {
+  id           String   @id @default(cuid())
+  tournamentId String
+  matchId      String
+  userId       String
+  teamVoted    String
+  createdAt    DateTime @default(now())
 
   tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  votes      Vote[]
+  match      Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([tournamentId, matchDate])
-  @@unique([tournamentId, iplMatchId])
-}
-
-model Vote {
-  id        String   @id @default(cuid())
-  matchId   String
-  userId    String
-  teamVoted String
-  createdAt DateTime @default(now())
-
-  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([matchId, userId])
+  @@unique([tournamentId, matchId, userId])
+  @@index([matchId])
   @@index([userId])
 }
-

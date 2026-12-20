@@ -73,7 +73,7 @@ export default function TournamentHistoryClient({ tournamentId }) {
           disabled={loading}
           className="font-headline text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-primary disabled:opacity-50"
         >
-          {loading ? "Syncing…" : "Refresh"}
+          {loading ? "Loading…" : "Refresh"}
         </button>
       </div>
 
@@ -89,7 +89,7 @@ export default function TournamentHistoryClient({ tournamentId }) {
           Match history
         </h1>
         <p className="mt-2 text-sm text-on-surface-variant">
-          Results sync from the live schedule API when you open or refresh this page.
+          Results update automatically a few minutes after each match ends.
         </p>
       </header>
 
@@ -124,6 +124,7 @@ export default function TournamentHistoryClient({ tournamentId }) {
                   {ms.map((m) => (
                     <MatchVoteCard
                       key={m.id}
+                      tournamentId={tournamentId}
                       match={{
                         id: m.id,
                         team1: m.team1,

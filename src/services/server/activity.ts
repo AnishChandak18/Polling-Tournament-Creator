@@ -39,10 +39,8 @@ export async function getRecentCircleActivity(
 ): Promise<CircleActivityRow[]> {
   const votes = await prisma.vote.findMany({
     where: {
-      match: {
-        tournament: {
-          OR: [{ ownerId: userId }, { members: { some: { userId } } }],
-        },
+      tournament: {
+        OR: [{ ownerId: userId }, { members: { some: { userId } } }],
       },
     },
     orderBy: { createdAt: "desc" },
@@ -52,11 +50,7 @@ export async function getRecentCircleActivity(
       teamVoted: true,
       createdAt: true,
       user: { select: { name: true, username: true } },
-      match: {
-        select: {
-          tournament: { select: { name: true } },
-        },
-      },
+      tournament: { select: { name: true } },
     },
   });
 
@@ -66,7 +60,7 @@ export async function getRecentCircleActivity(
       id: v.id,
       actorLabel,
       pickTeam: v.teamVoted,
-      circleName: v.match.tournament.name,
+      circleName: v.tournament.name,
       ago: formatRelativeAgo(v.createdAt),
       iconLetter: publicInitial(v.user),
     };
@@ -94,14 +88,9 @@ export async function getRecentVotesForUser(
           matchDate: true,
           status: true,
           winnerTeam: true,
-          tournament: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
         },
       },
+      tournament: { select: { id: true, name: true } },
     },
   });
 
@@ -113,8 +102,8 @@ export async function getRecentVotesForUser(
     team1: v.match.team1,
     team2: v.match.team2,
     matchDate: v.match.matchDate,
-    tournamentId: v.match.tournament.id,
-    tournamentName: v.match.tournament.name,
+    tournamentId: v.tournament.id,
+    tournamentName: v.tournament.name,
     matchStatus: v.match.status,
     winnerTeam: v.match.winnerTeam,
   }));

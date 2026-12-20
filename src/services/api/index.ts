@@ -5,7 +5,6 @@ export {
   getTournament,
   getTournamentInvite,
   rotateTournamentInvite,
-  setMatchWinner,
 } from "@/services/api/tournaments";
 export { submitVote } from "@/services/api/votes";
 export { getLeaderboard } from "@/services/api/leaderboard";

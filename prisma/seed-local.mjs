@@ -67,6 +67,9 @@ const CIRCLES = [
   },
 ];
 
+/** Every seeded match and circle uses this season, whatever today's date is. */
+const LOCAL_SEASON = "2027";
+
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -121,7 +124,13 @@ function buildFixtures(now) {
       team1,
       team2,
       winnerTeam,
-      status: slot.kind === "done" ? "COMPLETED" : slot.kind === "live" ? "LIVE" : "UPCOMING",
+      status: abandoned
+        ? "NO_RESULT"
+        : slot.kind === "done"
+          ? "COMPLETED"
+          : slot.kind === "live"
+            ? "LIVE"
+            : "UPCOMING",
       displayMeta: {
         matchDesc: `${i + 1}${["th", "st", "nd", "rd"][(i + 1) % 10 > 3 || [11, 12, 13].includes((i + 1) % 100) ? 0 : (i + 1) % 10]} Match`,
         matchFormat: "T20",
@@ -137,16 +146,16 @@ function buildFixtures(now) {
 }
 
 /** Whether `userKey` has a pick on this fixture, and which team. */
-function pickFor(userKey, fx) {
+function pickFor(seed, userKey, fx) {
   if (fx.kind === "future") {
     // A couple of early birds pick days ahead.
     if (!["anish", "priya"].includes(userKey) || fx.index % 2 === 1) return null;
   } else if (fx.kind === "open") {
     if (["kabir", "newbie"].includes(userKey)) return null; // haven't voted yet
-  } else if (hash(`skip-${userKey}-${fx.index}`) % 100 < 15) {
+  } else if (hash(`skip-${seed}-${fx.index}`) % 100 < 15) {
     return null; // ~15% missed picks
   }
-  return hash(`pick-${userKey}-${fx.index}`) % 2 === 0 ? fx.team1 : fx.team2;
+  return hash(`pick-${seed}-${fx.index}`) % 2 === 0 ? fx.team1 : fx.team2;
 }
 
 export async function seedLocal(prisma, now = Date.now()) {
@@ -167,21 +176,38 @@ export async function seedLocal(prisma, now = Date.now()) {
         name: u.name,
         username: u.username,
         onboardingCompletedAt: u.onboarded ? new Date(now - 30 * DAY) : null,
-        lastFixtureSyncAt: new Date(now),
         createdAt: new Date(now - 60 * DAY + i * MINUTE),
       },
     });
     userIdByKey[u.key] = created.id;
   }
 
+  // Shared matches: one row per fixture, used by every circle of the season.
   const fixtures = buildFixtures(now);
-  let voteCount = 0;
+  const matchIdByIndex = {};
+  for (const fx of fixtures) {
+    const match = await prisma.match.create({
+      data: {
+        iplMatchId: fx.iplMatchId,
+        season: LOCAL_SEASON,
+        matchDate: fx.matchDate,
+        venue: fx.venue,
+        team1: fx.team1,
+        team2: fx.team2,
+        status: fx.status,
+        winnerTeam: fx.winnerTeam,
+        displayMeta: fx.displayMeta,
+      },
+    });
+    matchIdByIndex[fx.index] = match.id;
+  }
 
+  let voteCount = 0;
   for (const [ci, circle] of CIRCLES.entries()) {
     const tournament = await prisma.tournament.create({
       data: {
         name: circle.name,
-        season: "2027",
+        season: LOCAL_SEASON,
         status: "ONGOING",
         ownerId: userIdByKey[circle.owner],
         joinCode: circle.joinCode,
@@ -192,36 +218,28 @@ export async function seedLocal(prisma, now = Date.now()) {
     });
 
     const scoreByKey = Object.fromEntries(circle.members.map((k) => [k, 0]));
-
+    const votes = [];
     for (const fx of fixtures) {
-      const match = await prisma.match.create({
-        data: {
-          tournamentId: tournament.id,
-          iplMatchId: fx.iplMatchId,
-          matchDate: fx.matchDate,
-          venue: fx.venue,
-          team1: fx.team1,
-          team2: fx.team2,
-          status: fx.status,
-          winnerTeam: fx.winnerTeam,
-          displayMeta: fx.displayMeta,
-        },
-      });
-
-      const votes = [];
       for (const key of circle.members) {
-        const team = pickFor(key, fx);
+        // Salted with the circle so the same person can pick differently per circle.
+        const team = pickFor(`${key}@${ci}`, key, fx);
         if (!team) continue;
         if (fx.winnerTeam && team === fx.winnerTeam) scoreByKey[key] += 1;
         const createdAt =
           fx.kind === "open"
-            ? new Date(now - (5 + (hash(`t-${key}`) % 50)) * MINUTE)
-            : new Date(Math.min(now, fx.matchDate.getTime()) - (2 + (hash(`t-${key}-${fx.index}`) % 20)) * HOUR);
-        votes.push({ matchId: match.id, userId: userIdByKey[key], teamVoted: team, createdAt });
+            ? new Date(now - (5 + (hash(`t-${key}-${ci}`) % 50)) * MINUTE)
+            : new Date(Math.min(now, fx.matchDate.getTime()) - (2 + (hash(`t-${key}-${ci}-${fx.index}`) % 20)) * HOUR);
+        votes.push({
+          tournamentId: tournament.id,
+          matchId: matchIdByIndex[fx.index],
+          userId: userIdByKey[key],
+          teamVoted: team,
+          createdAt,
+        });
       }
-      if (votes.length) await prisma.vote.createMany({ data: votes });
-      voteCount += votes.length;
     }
+    if (votes.length) await prisma.vote.createMany({ data: votes });
+    voteCount += votes.length;
 
     await prisma.tournamentMember.createMany({
       data: circle.members.map((key, mi) => ({
@@ -236,7 +254,7 @@ export async function seedLocal(prisma, now = Date.now()) {
   return {
     users: USERS.length,
     circles: CIRCLES.length,
-    matchesPerCircle: fixtures.length,
+    matches: fixtures.length,
     votes: voteCount,
   };
 }
