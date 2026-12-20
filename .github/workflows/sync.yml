@@ -1,0 +1,49 @@
+# Keeps match statuses, results and scores up to date by calling the app's
+# /api/cron/sync endpoint. Vercel Hobby cron only runs once a day (vercel.json is the
+# daily backstop), so this runs the frequent part.
+#
+# Setup (repo → Settings → Secrets and variables → Actions):
+#   secret   CRON_SECRET  same value as the CRON_SECRET env var on Vercel
+#   variable APP_URL      e.g. https://your-app.vercel.app (no trailing slash)
+# Until APP_URL is set, the jobs skip themselves.
+#
+# GitHub may delay scheduled runs by several minutes, and pauses schedules in repos
+# with no activity for 60 days; use "Run workflow" to trigger one by hand.
+name: Sync matches
+
+on:
+  schedule:
+    # Results every 10 minutes, 09:30–18:59 UTC (15:00–00:29 IST), March to June.
+    - cron: "*/10 9-18 * 3-6 *"
+    # Fixture schedule twice a day, all year (cheap, catches new seasons).
+    - cron: "15 1,13 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Which job to run"
+        type: choice
+        options: [all, results, fixtures]
+        default: all
+
+concurrency:
+  group: sync-matches
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ vars.APP_URL != '' }}
+    steps:
+      - name: Call the sync endpoint
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          JOB: ${{ github.event_name == 'workflow_dispatch' && inputs.job || (github.event.schedule == '15 1,13 * * *' && 'fixtures' || 'results') }}
+        run: |
+          set -euo pipefail
+          status=$(curl -sS -o response.json -w '%{http_code}' --max-time 90 \
+            -X POST -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${APP_URL}/api/cron/sync?job=${JOB}")
+          cat response.json; echo
+          test "$status" = "200"

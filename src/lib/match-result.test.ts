@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   MATCH_ASSUMED_DURATION_MS,
   inferWinnerFromScoreboard,
+  isNoResultScoreboard,
+  isNoResultText,
   matchTeamName,
   nextMatchStatus,
 } from "@/lib/match-result";
@@ -90,5 +92,26 @@ describe("nextMatchStatus", () => {
     const m = { matchDate: kickoff, winnerTeam: MI };
     expect(nextMatchStatus(m, at(-60_000))).toBe("COMPLETED");
     expect(nextMatchStatus(m, at(60_000))).toBe("COMPLETED");
+  });
+});
+
+describe("no-result detection", () => {
+  it("recognises washed-out and abandoned matches", () => {
+    expect(isNoResultText("No result")).toBe(true);
+    expect(isNoResultText("Match abandoned due to rain")).toBe(true);
+    expect(isNoResultText("Match called off without a ball bowled")).toBe(true);
+    expect(isNoResultScoreboard({ response: { status: "Match abandoned due to rain" } })).toBe(true);
+  });
+
+  it("does not fire on normal results or play in progress", () => {
+    expect(isNoResultText("Mumbai Indians won by 5 wkts")).toBe(false);
+    expect(isNoResultText("Rain stops play")).toBe(false);
+    expect(isNoResultScoreboard({ status: "Chennai Super Kings won the toss and opted to bat" })).toBe(false);
+    expect(isNoResultScoreboard(null)).toBe(false);
+  });
+
+  it("keeps a NO_RESULT match final", () => {
+    const m = { matchDate: new Date("2027-04-01T14:00:00Z"), winnerTeam: null, status: "NO_RESULT" };
+    expect(nextMatchStatus(m, Date.parse("2027-04-01T15:00:00Z"))).toBe("NO_RESULT");
   });
 });

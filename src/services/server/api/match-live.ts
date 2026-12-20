@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserOrThrow } from "@/lib/currentUser";
 import { HttpError } from "@/services/server/api/errors";
@@ -21,19 +22,32 @@ function mockLivePayload(team1: string, team2: string, matchDate: Date) {
   };
 }
 
+/** Seconds a live payload is shared between all viewers before the API is asked again. */
+const LIVE_CACHE_SECONDS = 20;
+/** Finished matches change rarely; keep their final scorecard longer. */
+const FINISHED_CACHE_SECONDS = 600;
+
+/**
+ * One RapidAPI call per match per cache window, shared by every viewer (Next's data
+ * cache is shared across server instances on Vercel). The key includes the window so a
+ * finished match isn't served from the short live cache entry or vice versa.
+ */
+function cachedLivePayload(iplMatchId: string, isLive: boolean) {
+  const seconds = isLive ? LIVE_CACHE_SECONDS : FINISHED_CACHE_SECONDS;
+  return unstable_cache(() => fetchRapidApiMatchLive(iplMatchId), ["match-live", iplMatchId, String(seconds)], {
+    revalidate: seconds,
+  })();
+}
+
 export async function getLiveMatchForCurrentUser(matchId: string) {
   const user = await getCurrentUserOrThrow();
 
-  const match = await prisma.match.findFirst({
-    where: {
-      id: matchId,
-      tournament: {
-        OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }],
-      },
-    },
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
     select: {
       id: true,
       iplMatchId: true,
+      season: true,
       team1: true,
       team2: true,
       status: true,
@@ -42,23 +56,29 @@ export async function getLiveMatchForCurrentUser(matchId: string) {
     },
   });
 
-  if (!match) throw new HttpError("Match not found", 404);
+  // Visible to users with a circle in the match's season (keeps the API quota for players).
+  const inSeason = match
+    ? await prisma.tournament.findFirst({
+        where: {
+          season: match.season,
+          OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }],
+        },
+        select: { id: true },
+      })
+    : null;
+  if (!match || !inSeason) throw new HttpError("Match not found", 404);
+
+  const { season: _season, ...publicMatch } = match;
 
   if (isLocalDevMode()) {
-    return { match, live: mockLivePayload(match.team1, match.team2, match.matchDate) };
+    return { match: publicMatch, live: mockLivePayload(match.team1, match.team2, match.matchDate) };
   }
 
-  if (!match.iplMatchId) {
-    return {
-      match,
-      live: {
-        scoreboard: null,
-        commentary: null,
-      },
-    };
+  // Nothing to fetch before the start, or without an API id.
+  if (!match.iplMatchId || match.status === "UPCOMING") {
+    return { match: publicMatch, live: { scoreboard: null, commentary: null } };
   }
 
-  const live = await fetchRapidApiMatchLive(match.iplMatchId);
-  return { match, live };
+  const live = await cachedLivePayload(match.iplMatchId, match.status === "LIVE");
+  return { match: publicMatch, live };
 }
-

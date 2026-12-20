@@ -115,54 +115,18 @@ USING (
   )
 );
 
--- MATCH
+-- MATCH: fixtures are shared by every circle and are not private.
 DROP POLICY IF EXISTS match_select_member_or_owner ON public."Match";
-CREATE POLICY match_select_member_or_owner
+DROP POLICY IF EXISTS match_update_owner ON public."Match";
+DROP POLICY IF EXISTS match_select_authenticated ON public."Match";
+CREATE POLICY match_select_authenticated
 ON public."Match"
 FOR SELECT
 TO authenticated
-USING (
-  EXISTS (
-    SELECT 1
-    FROM public."Tournament" t
-    JOIN public."User" u ON u.id = t."ownerId"
-    WHERE t.id = "Match"."tournamentId"
-      AND u."supabaseId" = auth.uid()::text
-  )
-  OR EXISTS (
-    SELECT 1
-    FROM public."TournamentMember" tm
-    JOIN public."User" u ON u.id = tm."userId"
-    WHERE tm."tournamentId" = "Match"."tournamentId"
-      AND u."supabaseId" = auth.uid()::text
-  )
-);
+USING (true);
+-- No insert/update/delete policies: only the server (Prisma) writes matches.
 
-DROP POLICY IF EXISTS match_update_owner ON public."Match";
-CREATE POLICY match_update_owner
-ON public."Match"
-FOR UPDATE
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1
-    FROM public."Tournament" t
-    JOIN public."User" u ON u.id = t."ownerId"
-    WHERE t.id = "Match"."tournamentId"
-      AND u."supabaseId" = auth.uid()::text
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1
-    FROM public."Tournament" t
-    JOIN public."User" u ON u.id = t."ownerId"
-    WHERE t.id = "Match"."tournamentId"
-      AND u."supabaseId" = auth.uid()::text
-  )
-);
-
--- VOTE
+-- VOTE: a pick belongs to a circle (Vote."tournamentId").
 DROP POLICY IF EXISTS vote_select_member_or_owner ON public."Vote";
 CREATE POLICY vote_select_member_or_owner
 ON public."Vote"
@@ -171,18 +135,16 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1
-    FROM public."Match" m
-    JOIN public."Tournament" t ON t.id = m."tournamentId"
+    FROM public."Tournament" t
     JOIN public."User" u ON u.id = t."ownerId"
-    WHERE m.id = "Vote"."matchId"
+    WHERE t.id = "Vote"."tournamentId"
       AND u."supabaseId" = auth.uid()::text
   )
   OR EXISTS (
     SELECT 1
-    FROM public."Match" m
-    JOIN public."TournamentMember" tm ON tm."tournamentId" = m."tournamentId"
+    FROM public."TournamentMember" tm
     JOIN public."User" u ON u.id = tm."userId"
-    WHERE m.id = "Vote"."matchId"
+    WHERE tm."tournamentId" = "Vote"."tournamentId"
       AND u."supabaseId" = auth.uid()::text
   )
 );
@@ -201,10 +163,9 @@ WITH CHECK (
   )
   AND EXISTS (
     SELECT 1
-    FROM public."Match" m
-    JOIN public."TournamentMember" tm ON tm."tournamentId" = m."tournamentId"
+    FROM public."TournamentMember" tm
     JOIN public."User" u ON u.id = tm."userId"
-    WHERE m.id = "Vote"."matchId"
+    WHERE tm."tournamentId" = "Vote"."tournamentId"
       AND u."supabaseId" = auth.uid()::text
   )
 );

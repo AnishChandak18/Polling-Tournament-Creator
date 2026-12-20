@@ -49,14 +49,56 @@ Open the app and you get a **"Sign in as…"** page instead of the normal login.
 | Unnamed player | No name or username, not onboarded: goes through onboarding and shows as "Player" |
 | Zoya Khan | Owner of Rivals Club, an outsider to the other circles |
 
-Each circle has 18 matches with dates relative to when you seeded: 10 finished (one washed out, with no result), 1 live, 1 starting in 20 minutes (voting already closed), 1 starting in 3 hours (voting open) and 5 in the coming days. Join codes are `OFFICE27`, `FAMILY27` and `RIVALS27`. Run `npm run db:local:reset` any time to get fresh data with current dates.
+All three circles are for the 2027 season and share the same 18 matches, with dates relative to when you seeded: 10 finished (one washed out, with no result), 1 live, 1 starting in 20 minutes (voting already closed), 1 starting in 3 hours (voting open) and 5 in the coming days. Each circle has its own picks and leaderboard. Join codes are `OFFICE27`, `FAMILY27` and `RIVALS27`. Run `npm run db:local:reset` any time to get fresh data with current dates.
 
 **What's different in local mode:**
 - Sign-up, password reset and Google sign-in are replaced by the picker.
 - No cricket API is called: the seeded matches are the fixture list, and the live page shows a generated mock score.
 
+**Trying the sync:** `npm run sync:local` calls `/api/cron/sync` on the running dev server (set `PORT` if it isn't 3000), the same way the scheduler does in production. Offline it only moves matches on by the clock (upcoming → live → completed); it never calls a cricket API.
+
 **Other commands:** `npm run db:local:studio` (browse the data), `npm run db:local:down` (stop Postgres), `npm run db:local:wipe` (stop it and delete all local data).
 
 **Safety:** local mode turns on only when all three hold: `next dev` (never in a production build), `LOCAL_DEV_MODE=1`, and a `DATABASE_URL` on localhost. The `db:local:*` scripts read only `.env.localdev` and refuse to run if it points anywhere but localhost, so they can't touch your Supabase database. `npm run dev` still uses `.env.local` and Supabase as before.
+
+## How matches and results stay up to date
+
+Matches are shared by every circle: there is one row per IPL fixture, tagged with its season, and a circle shows the matches of its season. Picks are per circle, so the same person can pick differently in two circles.
+
+Fixtures and results are fetched by a scheduled job, never during page loads. The job is `/api/cron/sync`, protected by a `CRON_SECRET` bearer token:
+
+- `?job=fixtures` loads the schedule from the cricket API.
+- `?job=results` moves started matches on by the clock, looks up winners for matches that have finished (for up to 3 days), marks washed-out or abandoned matches **No result** (they score for no one) and updates the leaderboards of the circles that picked on them.
+- No `job` (or `job=all`) does both.
+
+**Scheduling on Vercel Hobby (free):**
+
+1. Make up a long random secret, e.g. `openssl rand -hex 32`.
+2. In Vercel → Project → Settings → Environment Variables, add `CRON_SECRET` with it. `vercel.json` runs the full sync once a day as a backstop; Vercel sends the secret itself.
+3. In GitHub → repo → Settings → Secrets and variables → Actions, add the **secret** `CRON_SECRET` (same value) and the **variable** `APP_URL` (e.g. `https://your-app.vercel.app`). `.github/workflows/sync.yml` then checks results every 10 minutes during IPL match hours (March–June) and reloads fixtures twice a day. You can also run it by hand from the Actions tab.
+
+GitHub may start scheduled runs a few minutes late, and turns schedules off in a repository with no activity for 60 days (turn the workflow back on from the Actions tab).
+
+Live scores on the match page are cached on the server (20 seconds while a match is live), so many viewers share one cricket API call.
+
+## Updating the database
+
+Schema changes come as migrations in `prisma/migrations`. On the Supabase database, run:
+
+```bash
+npm run db:deploy   # apply new migrations
+npm run db:secure   # re-apply the row-level security policies
+```
+
+If `db:deploy` stops with **P3005 (the database schema is not empty)**, the database was set up with `db push`, so Prisma has no record of the older migrations. Their changes are already in the database, so mark them as applied once, then run `npm run db:deploy` again:
+
+```bash
+for m in 20260331120000_add_match_display_meta 20260409120000_user_last_fixture_sync \
+         20260409130000_invite_and_profile 20260409143000_tournament_join_code; do
+  npx dotenv -e .env.local -- prisma migrate resolve --applied "$m"
+done
+```
+
+Don't use `db push` on Supabase for the `shared_matches` migration: it moves existing picks onto the shared matches, and `db push` would drop them instead. Take a backup first (Supabase → Database → Backups). The migration also deletes picks made by people who aren't members of the circle, and normalises circle seasons to a year (e.g. "IPL 2026" → "2026").
 
 For deeper technical notes, explore the codebase and `package.json` scripts.
