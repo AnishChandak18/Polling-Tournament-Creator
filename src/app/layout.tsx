@@ -4,6 +4,8 @@ import { Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import "./theme.css";
 import ThemeProvider from "@/components/theme/ThemeProvider";
+import LocalDevBadge from "@/components/dev/LocalDevBadge";
+import { isLocalDevMode } from "@/lib/local-dev";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -53,6 +55,7 @@ export default function RootLayout({
         suppressHydrationWarning
       >
         <ThemeProvider>{children}</ThemeProvider>
+        {isLocalDevMode() ? <LocalDevBadge /> : null}
       </body>
     </html>
   );

@@ -1,0 +1,22 @@
+# Local Postgres for development (npm run db:local:up). Not used in production.
+services:
+  db:
+    image: postgres:16
+    container_name: stadium-pulse-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stadium
+      POSTGRES_PASSWORD: stadium
+      POSTGRES_DB: stadium_pulse_local
+    ports:
+      - "54329:5432"
+    volumes:
+      - stadium-pulse-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stadium -d stadium_pulse_local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  stadium-pulse-db:
