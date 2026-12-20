@@ -10,3 +10,11 @@ export async function patchMe(payload: {
     body: payload,
   });
 }
+
+export async function savePushSubscription(subscription: PushSubscriptionJSON) {
+  return apiRequest<{ subscribed: boolean }>("/api/push/subscription", { method: "POST", body: subscription });
+}
+
+export async function deletePushSubscription(endpoint: string) {
+  return apiRequest<{ subscribed: boolean }>("/api/push/subscription", { method: "DELETE", body: { endpoint } });
+}

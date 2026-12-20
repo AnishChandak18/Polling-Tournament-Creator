@@ -64,6 +64,8 @@ export default async function TournamentVotePage({
                 displayMeta: asMatchDisplayMeta(m.displayMeta),
               }}
               existingVoteTeam={m.votes?.[0]?.teamVoted ?? null}
+              existingDoubled={m.votes?.[0]?.doubled ?? false}
+              pickSplit={m.pickSplit}
               canVote={canVoteOnMatch(m.matchDate, m.status)}
             />
           ))}

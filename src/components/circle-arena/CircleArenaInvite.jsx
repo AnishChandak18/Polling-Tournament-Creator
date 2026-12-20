@@ -95,8 +95,11 @@ export default function CircleArenaInvite({ tournamentId, isOwner }) {
           Recruit New Members
         </h3>
         <p className="mb-6 max-w-md text-sm text-zinc-400">
-          Expand the Circle. For every member that joins using your unique kinetic pulse code, you earn{" "}
-          <span className="font-bold text-primary">50 BONUS PTS</span>.
+          Share the code or the invite link. Need to stop a leaked code? Get a new one in{" "}
+          <a href={`/tournaments/${tournamentId}/settings`} className="font-bold text-primary underline-offset-4 hover:underline">
+            Manage circle
+          </a>
+          .
         </p>
         {error ? <Alert className="mb-4">{error}</Alert> : null}
         {loading ? (

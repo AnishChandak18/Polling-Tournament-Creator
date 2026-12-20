@@ -21,6 +21,8 @@ export async function getLeaderboardForCurrentUser(tournamentId: string) {
     orderBy: [{ score: "desc" }, { createdAt: "asc" }],
     select: {
       score: true,
+      correctPicks: true,
+      bonusPoints: true,
       user: { select: { name: true, username: true, avatarUrl: true } },
     },
   });

@@ -40,9 +40,10 @@ model User {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  tournamentsOwned Tournament[]       @relation("TournamentOwner")
-  memberships      TournamentMember[]
-  votes            Vote[]
+  tournamentsOwned  Tournament[]       @relation("TournamentOwner")
+  memberships       TournamentMember[]
+  votes             Vote[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Tournament {
@@ -71,7 +72,11 @@ model TournamentMember {
   id           String   @id @default(cuid())
   tournamentId String
   userId       String
+  /// Total points (correct picks + bonus points).
   score        Int      @default(0)
+  correctPicks Int      @default(0)
+  /// Underdog, streak and double-up bonus points.
+  bonusPoints  Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -85,20 +90,22 @@ model TournamentMember {
 /// One row per real IPL fixture, shared by every circle. A circle shows the matches
 /// whose `season` equals its own `Tournament.season`.
 model Match {
-  id          String      @id @default(cuid())
-  iplMatchId  String?     @unique
+  id             String      @id @default(cuid())
+  iplMatchId     String?     @unique
   /// IPL season year, e.g. "2027" (the calendar year of the match).
-  season      String
-  matchDate   DateTime
-  venue       String?
-  team1       String
-  team2       String
+  season         String
+  matchDate      DateTime
+  venue          String?
+  team1          String
+  team2          String
   /// RapidAPI schedule fields: schedule day, matchDesc, format, series, venue city/country, short team names
-  displayMeta Json?
-  status      MatchStatus @default(UPCOMING)
-  winnerTeam  String?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  displayMeta    Json?
+  status         MatchStatus @default(UPCOMING)
+  winnerTeam     String?
+  /// When the "picks lock soon" push reminder went out for this match.
+  reminderSentAt DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   votes Vote[]
 
@@ -113,6 +120,8 @@ model Vote {
   matchId      String
   userId       String
   teamVoted    String
+  /// The player's double-up for the week (one per week, Monday–Sunday India time).
+  doubled      Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
@@ -121,5 +130,20 @@ model Vote {
 
   @@unique([tournamentId, matchId, userId])
   @@index([matchId])
+  @@index([userId])
+}
+
+/// A browser's web push subscription, for "picks lock soon" reminders.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
