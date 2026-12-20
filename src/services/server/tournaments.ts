@@ -139,7 +139,7 @@ export async function getTournamentLeaderboardForUser(
     select: {
       userId: true,
       score: true,
-      user: { select: { name: true, email: true, avatarUrl: true } },
+      user: { select: { name: true, username: true, avatarUrl: true } },
     },
   });
 

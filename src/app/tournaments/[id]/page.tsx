@@ -10,6 +10,7 @@ import {
 } from "@/services/server";
 import { asMatchDisplayMeta } from "@/lib/match-display";
 import { canVoteOnMatch } from "@/lib/vote-window";
+import { publicDisplayName } from "@/lib/display-name";
 import CircleArenaTopBar from "@/components/circle-arena/CircleArenaTopBar";
 import CircleArenaBottomNav from "@/components/circle-arena/CircleArenaBottomNav";
 import CircleArenaNav from "@/components/circle-arena/CircleArenaNav";
@@ -46,7 +47,7 @@ export default async function TournamentDetailPage({
 
   const leaderboardTop = (leaderboardData?.leaderboard ?? []).slice(0, 3).map((row, i) => ({
     rank: i + 1,
-    displayName: row.user.name?.trim() || row.user.email?.split("@")[0] || "Player",
+    displayName: publicDisplayName(row.user),
     score: row.score,
     avatarUrl: row.user.avatarUrl,
   }));
