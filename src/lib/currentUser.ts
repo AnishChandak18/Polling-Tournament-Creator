@@ -1,6 +1,8 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
+import { isLocalDevMode } from "@/lib/local-dev";
+import { getLocalDevAuthContext } from "@/services/server/local-dev-auth";
 
 export async function getOrCreateUserBySupabase(supabaseUser: SupabaseUser) {
   if (!supabaseUser.email) throw new Error("Supabase user email missing");
@@ -22,6 +24,12 @@ export async function getOrCreateUserBySupabase(supabaseUser: SupabaseUser) {
 }
 
 export async function getCurrentUserOrThrow() {
+  if (isLocalDevMode()) {
+    const { dbUser } = await getLocalDevAuthContext();
+    if (!dbUser) throw new Error("Unauthorized");
+    return dbUser;
+  }
+
   const supabase = await createSupabaseServerClient();
   const {
     data: { user: supabaseUser },

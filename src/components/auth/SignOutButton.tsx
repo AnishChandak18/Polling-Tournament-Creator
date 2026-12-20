@@ -10,6 +10,12 @@ export default function SignOutButton({ className = "" }: { className?: string }
   const router = useRouter();
 
   async function signOut() {
+    // Local dev mode has no Supabase session; the route 404s (harmlessly) elsewhere.
+    if (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_LOCAL_DEV_MODE === "1") {
+      await fetch("/api/dev/session", { method: "DELETE" });
+      window.location.assign("/login");
+      return;
+    }
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();
     await replaceSpa(router, "/");
