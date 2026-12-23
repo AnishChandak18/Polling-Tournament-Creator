@@ -1,0 +1,20 @@
+{
+  "seriesMapProto": [
+    {
+      "date": "MARCH 2026",
+      "series": [
+        { "id": 9241, "name": "Indian Premier League 2026", "startDt": "1774656000000", "endDt": "1780272000000" },
+        { "id": 9300, "name": "Pakistan Super League 2026", "startDt": "1774656000000", "endDt": "1777000000000" }
+      ]
+    },
+    {
+      "date": "FEBRUARY 2026",
+      "series": [{ "id": 9200, "name": "Women's Premier League 2026", "startDt": "1770000000000", "endDt": "1772000000000" }]
+    },
+    {
+      "date": "MARCH 2027",
+      "series": [{ "id": 9249, "name": "Indian Premier League 2027", "startDt": "1806192000000", "endDt": "1811808000000" }]
+    }
+  ],
+  "appIndex": { "seoTitle": "Cricket League Series", "webURL": "" }
+}
