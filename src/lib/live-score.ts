@@ -166,3 +166,115 @@ export function parseCommentary(commentary: unknown, limit = 24): CommentaryItem
   }
   return items;
 }
+
+// ---------------------------------------------------------------------------
+// Crease, bowler and match pace (Cricbuzz `comm` → `miniscore`)
+
+export type BatterLine = { name: string; runs: number | null; balls: number | null; fours: number | null; sixes: number | null };
+export type BowlerLine = {
+  name: string;
+  overs: string | null;
+  maidens: number | null;
+  runs: number | null;
+  wickets: number | null;
+};
+export type MatchPace = {
+  currentRunRate: number | null;
+  requiredRunRate: number | null;
+  target: number | null;
+  partnership: { runs: number; balls: number | null } | null;
+  lastWicket: string | null;
+  recentOvers: string | null;
+};
+export type Miniscore = {
+  striker: BatterLine | null;
+  nonStriker: BatterLine | null;
+  bowler: BowlerLine | null;
+  pace: MatchPace;
+};
+
+/** First value present under any of `keys` (Cricbuzz uses camelCase and all-lower-case variants). */
+function pick(o: Json | null, keys: string[]): unknown {
+  if (!o) return undefined;
+  for (const k of keys) if (o[k] !== undefined && o[k] !== null) return o[k];
+  return undefined;
+}
+
+function batter(o: Json | null): BatterLine | null {
+  const name = str(pick(o, ["batName", "name", "batsmanName"]));
+  if (!name) return null;
+  return {
+    name,
+    runs: num(pick(o, ["batRuns", "runs", "r"])),
+    balls: num(pick(o, ["batBalls", "balls", "b"])),
+    fours: num(pick(o, ["batFours", "fours", "4s"])),
+    sixes: num(pick(o, ["batSixes", "sixes", "6s"])),
+  };
+}
+
+function bowler(o: Json | null): BowlerLine | null {
+  const name = str(pick(o, ["bowlName", "name", "bowlerName"]));
+  if (!name) return null;
+  return {
+    name,
+    overs: str(pick(o, ["bowlOvs", "overs", "ovs", "o"])),
+    maidens: num(pick(o, ["bowlMaidens", "maidens", "m"])),
+    runs: num(pick(o, ["bowlRuns", "runs", "r"])),
+    wickets: num(pick(o, ["bowlWkts", "wickets", "wkts", "w"])),
+  };
+}
+
+/** "16.2" overs → 98 balls (the part after the dot counts balls, not tenths). */
+function ballsFromOvers(overs: string): number | null {
+  const m = overs.match(/^(\d+)(?:\.(\d))?$/);
+  if (!m) return null;
+  const balls = Number(m[1]) * 6 + Number(m[2] ?? 0);
+  return balls > 0 ? balls : null;
+}
+
+function rate(v: unknown): number | null {
+  const n = num(v);
+  return n !== null && n > 0 ? n : null;
+}
+
+/**
+ * The crease and pace details from a `comm` payload's `miniscore`, falling back to the
+ * latest scorecard innings for the run rate. CricAPI has no such data: everything is null.
+ */
+export function parseMiniscore(commentary: unknown, scoreboard?: unknown): Miniscore {
+  const root = obj(commentary);
+  const inner = root ? (obj(root.response) ?? obj(root.data) ?? root) : null;
+  const ms = obj(pick(inner, ["miniscore", "miniScore"]));
+
+  const pship = obj(pick(ms, ["partnerShip", "partnership"]));
+  const pRuns = num(pick(pship, ["runs"]));
+
+  let currentRunRate = rate(pick(ms, ["currentRunRate", "crr"]));
+  if (currentRunRate === null) {
+    const sb = unwrap(scoreboard);
+    const rows = sb ? ([sb.scoreCard, sb.scorecard].find(Array.isArray) as unknown[] | undefined) : undefined;
+    const last = rows?.length ? obj(rows[rows.length - 1]) : null;
+    currentRunRate = rate(pick(obj(last?.scoreDetails) ?? last, ["runRate", "runrate", "rr"]));
+  }
+  if (currentRunRate === null) {
+    // CricAPI gives runs and overs only: work the rate out from the latest innings.
+    const latest = parseInnings(scoreboard).at(-1);
+    const balls = latest?.overs ? ballsFromOvers(latest.overs) : null;
+    if (latest && balls) currentRunRate = Math.round((latest.runs / balls) * 6 * 100) / 100;
+  }
+
+  const target = num(pick(ms, ["target"]));
+  return {
+    striker: batter(obj(pick(ms, ["batsmanStriker", "batsmanstriker"]))),
+    nonStriker: batter(obj(pick(ms, ["batsmanNonStriker", "batsmannonstriker"]))),
+    bowler: bowler(obj(pick(ms, ["bowlerStriker", "bowlerstriker"]))),
+    pace: {
+      currentRunRate,
+      requiredRunRate: rate(pick(ms, ["requiredRunRate", "rrr"])),
+      target: target !== null && target > 0 ? target : null,
+      partnership: pRuns !== null ? { runs: pRuns, balls: num(pick(pship, ["balls"])) } : null,
+      lastWicket: str(pick(ms, ["lastWicket", "lastwicket"])),
+      recentOvers: str(pick(ms, ["recentOvsStats", "recentovsstats"])),
+    },
+  };
+}
