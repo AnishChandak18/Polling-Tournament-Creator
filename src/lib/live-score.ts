@@ -107,7 +107,25 @@ export function formatInnings(inn: InningsScore | null): string {
   return inn.wickets === null || inn.wickets >= 10 ? String(inn.runs) : `${inn.runs}/${inn.wickets}`;
 }
 
-export type CommentaryItem = { text: string; over: string | null };
+export type CommentaryKind = "wicket" | "boundary" | "other";
+export type CommentaryItem = { text: string; over: string | null; kind: CommentaryKind };
+
+/**
+ * Wicket, boundary or anything else. Cricbuzz tags each ball with `event` ("FOUR", "SIX",
+ * "WICKET", "NONE", sometimes several joined by commas); feeds without it fall back to
+ * whole words in the text, so "without" or "fourth" don't count.
+ */
+export function commentaryKind(text: string, event?: string | null): CommentaryKind {
+  const tags = (event ?? "").toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+  if (tags.length && !(tags.length === 1 && tags[0] === "NONE")) {
+    if (tags.includes("WICKET")) return "wicket";
+    if (tags.some((t) => t === "FOUR" || t === "SIX")) return "boundary";
+    return "other";
+  }
+  if (/\b(WICKET|OUT)\b/i.test(text)) return "wicket";
+  if (/\b(FOUR|SIX|BOUNDARY)\b/i.test(text)) return "boundary";
+  return "other";
+}
 
 /**
  * Cricbuzz puts "B0$" / "I0$" placeholders in commText for bold / italic spans and lists
@@ -147,7 +165,7 @@ export function parseCommentary(commentary: unknown, limit = 24): CommentaryItem
     const clean = applyFormats(text, obj(c.commentaryFormats)).replace(/\\n/g, " ").trim();
     if (!clean) continue;
     const over = str(c.overNumber) ?? str(c.overnum) ?? str(c.over) ?? str(c.ballNbr);
-    items.push({ text: clean, over });
+    items.push({ text: clean, over, kind: commentaryKind(clean, str(c.event) ?? str(item.event)) });
     if (items.length >= limit) break;
   }
   return items;

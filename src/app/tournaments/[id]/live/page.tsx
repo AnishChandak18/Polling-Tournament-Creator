@@ -1,5 +1,4 @@
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import LiveArenaTopBar from "@/components/live-arena/LiveArenaTopBar";
 import CircleArenaBottomNav from "@/components/circle-arena/CircleArenaBottomNav";
@@ -46,15 +45,12 @@ export default async function TournamentLiveArenaPage({
         points={totalPoints}
         userName={dbUser.name ?? dbUser.email ?? "?"}
       />
-      <div className="fixed left-4 top-20 z-40">
-        <Link
-          href={`/tournaments/${tournamentId}`}
-          className="font-headline text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-primary"
-        >
-          ← Back to circle
-        </Link>
-      </div>
-      <LiveArenaClient matchId={live.id} team1={live.team1} team2={live.team2} />
+      <LiveArenaClient
+        matchId={live.id}
+        team1={live.team1}
+        team2={live.team2}
+        backHref={`/tournaments/${tournamentId}`}
+      />
       <CircleArenaBottomNav active="home" />
     </div>
   );
