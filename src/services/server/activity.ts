@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { publicDisplayName, publicInitial } from "@/lib/display-name";
 
 export type CircleActivityRow = {
   id: string;
@@ -31,11 +32,6 @@ function formatRelativeAgo(d: Date): string {
   return `${Math.floor(sec / 86400)}d ago`;
 }
 
-function actorInitial(name: string | null, email: string) {
-  const s = (name || email || "?").trim();
-  return s.slice(0, 1).toUpperCase();
-}
-
 /** Recent votes in circles the user belongs to (or owns). */
 export async function getRecentCircleActivity(
   userId: string,
@@ -55,7 +51,7 @@ export async function getRecentCircleActivity(
       id: true,
       teamVoted: true,
       createdAt: true,
-      user: { select: { name: true, email: true } },
+      user: { select: { name: true, username: true } },
       match: {
         select: {
           tournament: { select: { name: true } },
@@ -65,14 +61,14 @@ export async function getRecentCircleActivity(
   });
 
   return votes.map((v) => {
-    const actorLabel = v.user.name?.trim() || v.user.email.split("@")[0] || "Someone";
+    const actorLabel = publicDisplayName(v.user, "Someone");
     return {
       id: v.id,
       actorLabel,
       pickTeam: v.teamVoted,
       circleName: v.match.tournament.name,
       ago: formatRelativeAgo(v.createdAt),
-      iconLetter: actorInitial(v.user.name, v.user.email),
+      iconLetter: publicInitial(v.user),
     };
   });
 }

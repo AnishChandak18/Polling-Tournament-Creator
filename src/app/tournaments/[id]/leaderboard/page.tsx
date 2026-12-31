@@ -10,6 +10,7 @@ import {
   getTournamentWithMatchesForUser,
   getUserPointsChipTotal,
 } from "@/services/server";
+import { publicDisplayName, publicHandleLine, publicInitial } from "@/lib/display-name";
 
 export default async function TournamentLeaderboardPage({
   params,
@@ -106,17 +107,17 @@ export default async function TournamentLeaderboardPage({
                             />
                           ) : (
                             <span className="flex h-full w-full items-center justify-center font-headline text-sm font-bold text-zinc-500">
-                              {(row.user.name ?? row.user.email ?? "?").slice(0, 1).toUpperCase()}
+                              {publicInitial(row.user)}
                             </span>
                           )}
                         </div>
                       </div>
                       <div className="text-center">
                         <div className="font-headline text-sm font-bold uppercase tracking-tight text-on-surface">
-                          {row.user.name ?? row.user.email}
+                          {publicDisplayName(row.user)}
                         </div>
-                        {row.user.name ? (
-                          <div className="mt-1 truncate font-headline text-[10px] text-zinc-500">{row.user.email}</div>
+                        {publicHandleLine(row.user) ? (
+                          <div className="mt-1 truncate font-headline text-[10px] text-zinc-500">{publicHandleLine(row.user)}</div>
                         ) : null}
                         <div
                           className={[
@@ -172,16 +173,16 @@ export default async function TournamentLeaderboardPage({
                             />
                           ) : (
                             <span className="flex h-full w-full items-center justify-center text-[10px] font-bold text-zinc-500">
-                              {(row.user.name ?? row.user.email ?? "?").slice(0, 1).toUpperCase()}
+                              {publicInitial(row.user)}
                             </span>
                           )}
                         </div>
                         <div className="min-w-0">
                           <div className="truncate font-bold uppercase tracking-tight text-on-surface">
-                            {row.user.name ?? row.user.email}
+                            {publicDisplayName(row.user)}
                           </div>
-                          {row.user.name ? (
-                            <div className="truncate text-[10px] text-zinc-500">{row.user.email}</div>
+                          {publicHandleLine(row.user) ? (
+                            <div className="truncate text-[10px] text-zinc-500">{publicHandleLine(row.user)}</div>
                           ) : null}
                         </div>
                       </div>
