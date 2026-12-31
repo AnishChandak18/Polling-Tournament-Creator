@@ -5,6 +5,7 @@ import type { IplFixture } from "@/lib/ipl";
 import { fetchRapidApiCompletedMatches, fetchRapidApiMatchLive } from "@/lib/ipl-rapidapi";
 import { recalculateTournamentScores } from "@/lib/leaderboard";
 import { inferWinnerFromScoreboard, matchTeamName, nextMatchStatus } from "@/lib/match-result";
+import { isLocalDevMode } from "@/lib/local-dev";
 
 export { MATCH_ASSUMED_DURATION_MS } from "@/lib/match-result";
 
@@ -193,7 +194,10 @@ export async function syncIplFixturesForTournamentIds(tournamentIds: string[]): 
   const ids = tournaments.map((t) => t.id);
   if (ids.length === 0) return;
 
-  const fixtures = await fetchIplFixtures();
+  // Local dev mode works offline: seeded matches are the fixture list, and results come
+  // from the seed (or an owner setting them), never from the cricket APIs.
+  const offline = isLocalDevMode();
+  const fixtures = offline ? [] : await fetchIplFixtures();
 
   const run = (includeDisplayMeta: boolean) => {
     const ops: Promise<unknown>[] = [];
@@ -225,7 +229,7 @@ export async function syncIplFixturesForTournamentIds(tournamentIds: string[]): 
   }
 
   await reconcileMatchStatusesForTournamentIds(ids);
-  await resolveCompletedWinnersForTournamentIds(ids);
+  if (!offline) await resolveCompletedWinnersForTournamentIds(ids);
   await updateTournamentStatusesForIds(ids);
 }
 
