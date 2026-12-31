@@ -13,3 +13,10 @@ export {
   rotateInviteForCurrentUser,
 } from "@/services/server/api/tournament-invite";
 export { getLiveMatchForCurrentUser } from "@/services/server/api/match-live";
+export {
+  leaveCircleForCurrentUser,
+  removeMemberForCurrentUser,
+  regenerateJoinCodeForCurrentUser,
+  transferOwnershipForCurrentUser,
+  deleteCircleForCurrentUser,
+} from "@/services/server/api/circle-admin";

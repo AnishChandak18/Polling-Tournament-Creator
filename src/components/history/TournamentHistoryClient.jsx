@@ -136,6 +136,8 @@ export default function TournamentHistoryClient({ tournamentId }) {
                         displayMeta: asMatchDisplayMeta(m.displayMeta),
                       }}
                       existingVoteTeam={m.userVote ?? null}
+                      existingDoubled={m.userDoubled ?? false}
+                      pickSplit={m.pickSplit ?? null}
                       canVote={canVoteOnMatch(m.matchDate, m.status)}
                     />
                   ))}

@@ -13,8 +13,10 @@ name: Sync matches
 
 on:
   schedule:
-    # Results every 10 minutes, 09:30–18:59 UTC (15:00–00:29 IST), March to June.
-    - cron: "*/10 9-18 * 3-6 *"
+    # Results + "picks lock soon" reminders every 10 minutes, 08:00–18:59 UTC
+    # (13:30–00:29 IST), March to June. Starts early enough to remind players about
+    # 3:30pm IST matches (voting locks at 3:00pm IST).
+    - cron: "*/10 8-18 * 3-6 *"
     # Fixture schedule twice a day, all year (cheap, catches new seasons).
     - cron: "15 1,13 * * *"
   workflow_dispatch:
@@ -22,7 +24,7 @@ on:
       job:
         description: "Which job to run"
         type: choice
-        options: [all, results, fixtures]
+        options: [all, matchday, results, fixtures]
         default: all
 
 concurrency:
@@ -39,7 +41,7 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          JOB: ${{ github.event_name == 'workflow_dispatch' && inputs.job || (github.event.schedule == '15 1,13 * * *' && 'fixtures' || 'results') }}
+          JOB: ${{ github.event_name == 'workflow_dispatch' && inputs.job || (github.event.schedule == '15 1,13 * * *' && 'fixtures' || 'matchday') }}
         run: |
           set -euo pipefail
           status=$(curl -sS -o response.json -w '%{http_code}' --max-time 90 \

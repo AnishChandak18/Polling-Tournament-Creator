@@ -51,6 +51,8 @@ export async function GET(
         winnerTeam: m.winnerTeam,
         displayMeta: m.displayMeta,
         userVote: m.votes?.[0]?.teamVoted ?? null,
+        userDoubled: m.votes?.[0]?.doubled ?? false,
+        pickSplit: m.pickSplit,
       })),
     });
   } catch (error: unknown) {

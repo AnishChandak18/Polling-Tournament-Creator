@@ -1,5 +1,7 @@
 import type { MatchStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { canVoteOnMatch } from "@/lib/vote-window";
+import type { PickSplit } from "@/lib/scoring";
 import { DatabaseUnavailableError, isPrismaDbUnavailableError } from "@/lib/prisma-errors";
 
 const memberOrOwner = (userId: string) => ({
@@ -68,8 +70,36 @@ export async function getTournamentForUser(
 }
 
 /**
+ * How the circle split its picks on each match, for matches whose voting has locked.
+ * Open matches are left out on purpose: the split must not be visible while people can
+ * still pick (it would also give away who the underdog is).
+ */
+async function getLockedPickSplits(
+  tournamentId: string,
+  matches: readonly { id: string; matchDate: Date; status: string }[]
+): Promise<Map<string, PickSplit>> {
+  const lockedIds = matches.filter((m) => !canVoteOnMatch(m.matchDate, m.status)).map((m) => m.id);
+  const splits = new Map<string, PickSplit>();
+  if (lockedIds.length === 0) return splits;
+
+  const rows = await prisma.vote.groupBy({
+    by: ["matchId", "teamVoted"],
+    where: { tournamentId, matchId: { in: lockedIds } },
+    _count: { _all: true },
+  });
+  for (const r of rows) {
+    const split = splits.get(r.matchId) ?? { total: 0, byTeam: {} };
+    split.byTeam[r.teamVoted] = r._count._all;
+    split.total += r._count._all;
+    splits.set(r.matchId, split);
+  }
+  return splits;
+}
+
+/**
  * A circle with its season's matches, each carrying the user's pick in THIS circle
- * (`votes` is [] or [pick]). Null when the user isn't a member or the owner.
+ * (`votes` is [] or [pick]) and, once voting has locked, the circle's pick split.
+ * Null when the user isn't a member or the owner.
  */
 export async function getTournamentWithMatchesForUser(
   tournamentId: string,
@@ -96,12 +126,16 @@ export async function getTournamentWithMatchesForUser(
         winnerTeam: true,
         votes: {
           where: { userId, tournamentId: tournament.id },
-          select: { teamVoted: true },
+          select: { teamVoted: true, doubled: true },
         },
       },
     });
 
-    return { ...tournament, matches };
+    const splits = await getLockedPickSplits(tournament.id, matches);
+    return {
+      ...tournament,
+      matches: matches.map((m) => ({ ...m, pickSplit: splits.get(m.id) ?? null })),
+    };
   } catch (e) {
     if (isPrismaDbUnavailableError(e)) {
       throw new DatabaseUnavailableError();
@@ -145,6 +179,8 @@ export async function getTournamentLeaderboardForUser(
     select: {
       userId: true,
       score: true,
+      correctPicks: true,
+      bonusPoints: true,
       user: { select: { name: true, username: true, avatarUrl: true } },
     },
   });

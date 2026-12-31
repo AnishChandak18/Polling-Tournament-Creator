@@ -3,7 +3,12 @@
  * Wipes every app table, then creates users, circles, matches and votes whose dates
  * are relative to "now", so each reseed gives finished, live, about-to-lock, open and
  * upcoming matches.
+ *
+ * Scores use the app's real scoring rules (src/lib/scoring.ts), so this file must run
+ * with the tsx loader: `node --import tsx` (the db:local:* scripts do).
  */
+
+import { computeCircleScores, doubleWeekKey } from "../src/lib/scoring.ts";
 
 const TEAMS = [
   ["Chennai Super Kings", "CSK"],
@@ -160,6 +165,7 @@ function pickFor(seed, userKey, fx) {
 
 export async function seedLocal(prisma, now = Date.now()) {
   await prisma.$transaction([
+    prisma.pushSubscription.deleteMany(),
     prisma.vote.deleteMany(),
     prisma.match.deleteMany(),
     prisma.tournamentMember.deleteMany(),
@@ -217,14 +223,26 @@ export async function seedLocal(prisma, now = Date.now()) {
       },
     });
 
-    const scoreByKey = Object.fromEntries(circle.members.map((k) => [k, 0]));
     const votes = [];
+    // One double-up per player per week: roughly half the weeks, on a hash-chosen pick.
+    // Anish's pick on the open match in Office League is his double, to show the toggle.
+    const doubledWeeks = new Set();
+    const openFx = fixtures.find((f) => f.kind === "open");
+    const reservedWeek = ci === 0 && openFx ? `anish:${doubleWeekKey(openFx.matchDate)}` : null;
     for (const fx of fixtures) {
       for (const key of circle.members) {
         // Salted with the circle so the same person can pick differently per circle.
         const team = pickFor(`${key}@${ci}`, key, fx);
         if (!team) continue;
-        if (fx.winnerTeam && team === fx.winnerTeam) scoreByKey[key] += 1;
+        const week = `${key}:${doubleWeekKey(fx.matchDate)}`;
+        const showcase = ci === 0 && key === "anish" && fx.kind === "open";
+        let doubled = false;
+        const randomDouble =
+          fx.kind !== "open" && week !== reservedWeek && hash(`dbl-${key}-${ci}-${fx.index}`) % 4 === 0;
+        if (!doubledWeeks.has(week) && (showcase || randomDouble)) {
+          doubled = true;
+          doubledWeeks.add(week);
+        }
         const createdAt =
           fx.kind === "open"
             ? new Date(now - (5 + (hash(`t-${key}-${ci}`) % 50)) * MINUTE)
@@ -234,6 +252,7 @@ export async function seedLocal(prisma, now = Date.now()) {
           matchId: matchIdByIndex[fx.index],
           userId: userIdByKey[key],
           teamVoted: team,
+          doubled,
           createdAt,
         });
       }
@@ -241,11 +260,23 @@ export async function seedLocal(prisma, now = Date.now()) {
     if (votes.length) await prisma.vote.createMany({ data: votes });
     voteCount += votes.length;
 
+    const scores = computeCircleScores({
+      matches: fixtures.map((fx) => ({
+        id: matchIdByIndex[fx.index],
+        matchDate: fx.matchDate,
+        winnerTeam: fx.winnerTeam,
+      })),
+      votes,
+      userIds: circle.members.map((key) => userIdByKey[key]),
+    });
+
     await prisma.tournamentMember.createMany({
       data: circle.members.map((key, mi) => ({
         tournamentId: tournament.id,
         userId: userIdByKey[key],
-        score: scoreByKey[key],
+        score: scores.get(userIdByKey[key]).total,
+        correctPicks: scores.get(userIdByKey[key]).correct,
+        bonusPoints: scores.get(userIdByKey[key]).bonus,
         createdAt: new Date(now - 39 * DAY + mi * HOUR),
       })),
     });

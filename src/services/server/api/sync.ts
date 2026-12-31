@@ -1,5 +1,6 @@
 import { Prisma, type MatchStatus, type TournamentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { sendPickReminders } from "@/services/server/reminders";
 import { fetchIplFixtures } from "@/lib/ipl";
 import type { IplFixture } from "@/lib/ipl";
 import { fetchRapidApiCompletedMatches, fetchRapidApiMatchLive } from "@/lib/ipl-rapidapi";
@@ -158,6 +159,16 @@ async function rescoreCirclesFor(matchIds: string[]): Promise<number> {
   return rows.length;
 }
 
+/**
+ * Rescores every circle. Results normally rescore only the circles that picked on the
+ * matches that changed; this daily pass also picks up scoring-rule changes and any drift.
+ */
+export async function rescoreAllCircles(): Promise<number> {
+  const circles = await prisma.tournament.findMany({ select: { id: true } });
+  for (const c of circles) await recalculateTournamentScores(c.id);
+  return circles.length;
+}
+
 /** Circle status follows its season's matches: all upcoming, all finished, or in between. */
 async function updateCircleStatuses(): Promise<void> {
   const seasons = await prisma.tournament.findMany({ distinct: ["season"], select: { season: true } });
@@ -190,10 +201,19 @@ export async function syncResults(nowMs = Date.now()) {
   return { statusChanges, resolved: resolved.length, noResult: noResult.length, rescoredCircles };
 }
 
-export type SyncJob = "all" | "fixtures" | "results";
+/**
+ * - fixtures: refresh the schedule
+ * - results: statuses, results and scores
+ * - matchday: results, then "picks lock soon" reminders (the every-10-minutes job)
+ * - all: everything
+ */
+export type SyncJob = "all" | "fixtures" | "results" | "matchday";
+export const SYNC_JOBS: readonly SyncJob[] = ["all", "fixtures", "results", "matchday"];
 
 export async function runScheduledSync(job: SyncJob = "all") {
-  const fixtures = job === "results" ? null : await syncFixtures();
+  const fixtures = job === "fixtures" || job === "all" ? await syncFixtures() : null;
   const results = job === "fixtures" ? null : await syncResults();
-  return { job, fixtures, results };
+  const reminders = job === "matchday" || job === "all" ? await sendPickReminders() : null;
+  const rescoredAllCircles = job === "all" ? await rescoreAllCircles() : null;
+  return { job, fixtures, results, reminders, rescoredAllCircles };
 }

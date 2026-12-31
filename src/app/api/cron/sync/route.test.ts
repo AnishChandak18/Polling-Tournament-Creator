@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const runScheduledSync = vi.hoisted(() => vi.fn());
-vi.mock("@/services/server/api/sync", () => ({ runScheduledSync }));
+vi.mock("@/services/server/api/sync", () => ({
+  runScheduledSync,
+  SYNC_JOBS: ["all", "fixtures", "results", "matchday"],
+}));
 
 import { GET, POST } from "@/app/api/cron/sync/route";
 
@@ -40,6 +43,8 @@ describe("/api/cron/sync", () => {
     expect(runScheduledSync).toHaveBeenLastCalledWith("all");
     expect((await call(POST, "Bearer s3cret", "?job=results")).status).toBe(200);
     expect(runScheduledSync).toHaveBeenLastCalledWith("results");
+    expect((await call(POST, "Bearer s3cret", "?job=matchday")).status).toBe(200);
+    expect(runScheduledSync).toHaveBeenLastCalledWith("matchday");
   });
 
   it("rejects an unknown job", async () => {

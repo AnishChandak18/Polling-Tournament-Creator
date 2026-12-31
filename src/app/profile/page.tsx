@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import SignOutButton from "@/components/auth/SignOutButton";
+import PickRemindersToggle from "@/components/notifications/PickRemindersToggle";
 import CircleArenaBottomNav from "@/components/circle-arena/CircleArenaBottomNav";
 import {
   getAuthContext,
@@ -259,6 +260,10 @@ export default async function ProfilePage() {
               })
             )}
           </div>
+        </section>
+
+        <section className="mt-8 rounded-xl border border-zinc-800 bg-surface-container p-6">
+          <PickRemindersToggle />
         </section>
 
         <SignOutButton className="mt-8 flex h-14 w-full items-center justify-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 text-xs font-bold uppercase tracking-widest text-on-error hover:bg-zinc-800" />
