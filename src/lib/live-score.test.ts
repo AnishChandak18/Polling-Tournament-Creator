@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import scard from "@/lib/__fixtures__/cricbuzz-scard.json";
 import comm from "@/lib/__fixtures__/cricbuzz-comm.json";
 import { inferWinnerFromScoreboard } from "@/lib/match-result";
-import { formatInnings, inningsForTeam, parseCommentary, parseInnings, parseStatusLine } from "@/lib/live-score";
+import {
+  formatInnings,
+  inningsForTeam,
+  parseCommentary,
+  parseInnings,
+  parseMiniscore,
+  parseStatusLine,
+} from "@/lib/live-score";
 
 describe("Cricbuzz scard", () => {
   const innings = parseInnings(scard);
@@ -64,5 +71,50 @@ describe("parseCommentary", () => {
 
   it("is empty for CricAPI, which has no commentary", () => {
     expect(parseCommentary(null)).toEqual([]);
+  });
+});
+
+describe("parseMiniscore", () => {
+  it("reads batters, bowler and pace from Cricbuzz comm", () => {
+    const m = parseMiniscore(comm, scard);
+    expect(m.striker).toEqual({ name: "Virat Kohli", runs: 59, balls: 31, fours: 6, sixes: 2 });
+    expect(m.nonStriker).toMatchObject({ name: "Rajat Patidar", runs: 17, balls: 12 });
+    expect(m.bowler).toEqual({ name: "Sunil Narine", overs: "3.2", maidens: 0, runs: 29, wickets: 1 });
+    expect(m.pace).toEqual({
+      currentRunRate: 10.84,
+      requiredRunRate: 1.09,
+      target: 175,
+      partnership: { runs: 41, balls: 25 },
+      lastWicket: "Phil Salt c Rinku Singh b Narine 34(19) - 136/3 in 12.1 ov.",
+      recentOvers: "... 1 4 0 1 1 6 | 4",
+    });
+  });
+
+  it("reads the lower-case variant", () => {
+    const m = parseMiniscore({
+      miniscore: {
+        batsmanstriker: { name: "Rohit Sharma", runs: 12, balls: 9 },
+        bowlerstriker: { name: "Jasprit Bumrah", overs: "2", maidens: 1, runs: 8, wickets: 2 },
+        crr: 7.5,
+        rrr: 0,
+      },
+    });
+    expect(m.striker).toMatchObject({ name: "Rohit Sharma", runs: 12, balls: 9 });
+    expect(m.bowler).toMatchObject({ name: "Jasprit Bumrah", wickets: 2 });
+    expect(m.pace.currentRunRate).toBe(7.5);
+    expect(m.pace.requiredRunRate).toBeNull();
+  });
+
+  it("falls back to the scorecard's run rate and is empty without commentary (CricAPI)", () => {
+    const m = parseMiniscore(null, scard);
+    expect(m.striker).toBeNull();
+    expect(m.bowler).toBeNull();
+    expect(m.pace.currentRunRate).toBe(10.84);
+    expect(parseMiniscore(null, null).pace.currentRunRate).toBeNull();
+  });
+
+  it("works the run rate out from CricAPI runs and overs (16.2 overs = 98 balls)", () => {
+    const cricapi = { score: [{ r: 150, w: 4, o: 16.2, inning: "Chennai Super Kings Inning 1" }] };
+    expect(parseMiniscore(null, cricapi).pace.currentRunRate).toBe(9.18);
   });
 });

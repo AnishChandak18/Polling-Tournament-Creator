@@ -23,11 +23,22 @@ function mockLivePayload(team1: string, team2: string, matchDate: Date) {
         },
       ],
     },
+    // Same shape as the Cricbuzz `comm` response, including the `miniscore` the crease,
+    // bowler and pace panels read.
     commentary: {
       commentaryList: [
-        { commText: `Local mock: ${team1} batting, over ${overs}.` },
+        { commText: `Local mock: ${team1} batting, over ${overs}.`, overNumber: overs },
         { commText: "This feed is generated locally; no cricket API is called in local dev mode." },
       ],
+      miniscore: {
+        batsmanStriker: { batName: "Mock Batter 1", batRuns: 20 + (minutes % 40), batBalls: 14 + (minutes % 25), batFours: 3, batSixes: 1 },
+        batsmanNonStriker: { batName: "Mock Batter 2", batRuns: 8 + (minutes % 15), batBalls: 9 + (minutes % 12), batFours: 1, batSixes: 0 },
+        bowlerStriker: { bowlName: `${team2} Mock Bowler`, bowlOvs: Math.min(4, overs % 5), bowlMaidens: 0, bowlRuns: 22, bowlWkts: 1 },
+        currentRunRate: overs > 0 ? Number((runs / overs).toFixed(2)) : 0,
+        partnerShip: { runs: 30 + (minutes % 20), balls: 22 + (minutes % 10) },
+        recentOvsStats: "... 1 0 4 1 W 2 | 6 1",
+        lastWicket: "Mock Opener c Keeper b Bowler 21(15)",
+      },
     },
   };
 }

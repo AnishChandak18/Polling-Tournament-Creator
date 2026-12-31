@@ -7,10 +7,82 @@
       "overNumber": 16.2,
       "inningsId": 2,
       "event": "FOUR",
-      "commentaryFormats": { "bold": { "formatId": ["B0$"], "formatValue": ["Narine"] } }
+      "commentaryFormats": {
+        "bold": {
+          "formatId": [
+            "B0$"
+          ],
+          "formatValue": [
+            "Narine"
+          ]
+        }
+      }
     },
-    { "commText": "Strategic timeout", "timestamp": 1774718900000, "inningsId": 2, "event": "NONE" }
+    {
+      "commText": "Strategic timeout",
+      "timestamp": 1774718900000,
+      "inningsId": 2,
+      "event": "NONE"
+    }
   ],
-  "matchHeader": { "matchId": 900001, "state": "In Progress", "status": "RCB need 4 runs in 22 balls" },
-  "miniscore": { "inningsId": 2, "batTeam": { "teamId": 63, "teamScore": 171, "teamWkts": 3 } }
+  "matchHeader": {
+    "matchId": 900001,
+    "state": "In Progress",
+    "status": "RCB need 4 runs in 22 balls"
+  },
+  "miniscore": {
+    "inningsId": 2,
+    "batsmanStriker": {
+      "batBalls": 31,
+      "batDots": 8,
+      "batFours": 6,
+      "batId": 1413,
+      "batName": "Virat Kohli",
+      "batMins": 44,
+      "batRuns": 59,
+      "batSixes": 2,
+      "batStrikeRate": 190.32
+    },
+    "batsmanNonStriker": {
+      "batBalls": 12,
+      "batFours": 1,
+      "batId": 10917,
+      "batName": "Rajat Patidar",
+      "batRuns": 17,
+      "batSixes": 1,
+      "batStrikeRate": 141.67
+    },
+    "bowlerStriker": {
+      "bowlId": 2276,
+      "bowlName": "Sunil Narine",
+      "bowlMaidens": 0,
+      "bowlNoballs": 0,
+      "bowlOvs": 3.2,
+      "bowlRuns": 29,
+      "bowlWides": 1,
+      "bowlWkts": 1,
+      "bowlEcon": 8.7
+    },
+    "bowlerNonStriker": {
+      "bowlName": "Varun Chakaravarthy",
+      "bowlOvs": 4,
+      "bowlRuns": 31,
+      "bowlWkts": 1
+    },
+    "overs": 16.2,
+    "recentOvsStats": "... 1 4 0 1 1 6 | 4",
+    "target": 175,
+    "partnerShip": {
+      "balls": 25,
+      "runs": 41
+    },
+    "currentRunRate": 10.84,
+    "requiredRunRate": 1.09,
+    "lastWicket": "Phil Salt c Rinku Singh b Narine 34(19) - 136/3 in 12.1 ov.",
+    "batTeam": {
+      "teamId": 63,
+      "teamScore": 171,
+      "teamWkts": 3
+    }
+  }
 }
