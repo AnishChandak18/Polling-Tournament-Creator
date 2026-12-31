@@ -40,7 +40,7 @@ export default async function TournamentDetailPage({
   if (!tournament) redirect("/tournaments");
 
   const visibleMatches = tournament.matches
-    .filter((m) => m.status !== "COMPLETED")
+    .filter((m) => m.status !== "COMPLETED" && m.status !== "NO_RESULT")
     .sort((a, b) => a.matchDate.getTime() - b.matchDate.getTime());
 
   const isOwner = tournament.ownerId === dbUser.id;
@@ -81,6 +81,13 @@ export default async function TournamentDetailPage({
             <p className="mt-1 flex items-center gap-2 text-sm text-zinc-500">
               <span className="material-symbols-outlined text-sm">group</span>
               {memberCount} Members active in this hub
+              <Link
+                href={`/tournaments/${tournament.id}/settings`}
+                className="ml-2 inline-flex items-center gap-1 font-headline text-[10px] font-bold uppercase tracking-widest text-zinc-400 underline-offset-4 hover:text-primary hover:underline"
+              >
+                <span className="material-symbols-outlined text-sm">settings</span>
+                {isOwner ? "Manage circle" : "Members"}
+              </Link>
             </p>
           </div>
         </section>
@@ -112,6 +119,7 @@ export default async function TournamentDetailPage({
             visibleMatches.map((m) => (
               <MatchVoteCard
                 key={m.id}
+                tournamentId={tournamentId}
                 match={{
                   id: m.id,
                   team1: m.team1,
@@ -123,6 +131,8 @@ export default async function TournamentDetailPage({
                   displayMeta: asMatchDisplayMeta(m.displayMeta),
                 }}
                 existingVoteTeam={m.votes?.[0]?.teamVoted ?? null}
+              existingDoubled={m.votes?.[0]?.doubled ?? false}
+              pickSplit={m.pickSplit}
                 canVote={canVoteOnMatch(m.matchDate, m.status)}
               />
             ))

@@ -140,6 +140,10 @@ export default async function TournamentLeaderboardPage({
             <h2 className="font-display text-sm font-black uppercase tracking-widest text-on-surface-variant">
               Full standings
             </h2>
+            <p className="text-xs text-zinc-500">
+              1 point per correct pick. Bonus: +1 for a correct underdog pick (fewer than half the circle
+              backed it), +1 for every 3 correct in a row, and +1 for your weekly double if it&apos;s right.
+            </p>
             <div className="relative border border-zinc-800 bg-zinc-900/50">
               <div className="grid grid-cols-[52px_1fr_88px] gap-2 border-b border-zinc-800 bg-zinc-950/60 px-3 py-3 font-headline text-[10px] font-bold uppercase tracking-widest text-zinc-500">
                 <div>#</div>
@@ -186,7 +190,12 @@ export default async function TournamentLeaderboardPage({
                           ) : null}
                         </div>
                       </div>
-                      <div className="text-right font-black tabular-nums text-on-surface">{row.score.toLocaleString()}</div>
+                      <div className="text-right">
+                        <div className="font-black tabular-nums text-on-surface">{row.score.toLocaleString()}</div>
+                        <div className="text-[10px] tabular-nums text-zinc-500">
+                          {row.correctPicks} right{row.bonusPoints ? ` +${row.bonusPoints} bonus` : ""}
+                        </div>
+                      </div>
                     </div>
                   );
                 })}

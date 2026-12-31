@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import SignOutButton from "@/components/auth/SignOutButton";
+import PickRemindersToggle from "@/components/notifications/PickRemindersToggle";
 import CircleArenaBottomNav from "@/components/circle-arena/CircleArenaBottomNav";
 import {
   getAuthContext,
@@ -17,6 +18,7 @@ function outcomeForVote(row: {
   winnerTeam: string | null;
   matchStatus: string;
 }) {
+  if (row.matchStatus === "NO_RESULT") return "void" as const;
   if (row.matchStatus !== "COMPLETED" || !row.winnerTeam) return "pending" as const;
   return row.winnerTeam === row.teamVoted ? ("win" as const) : ("loss" as const);
 }
@@ -234,9 +236,9 @@ export default async function ProfilePage() {
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
-                      {o === "pending" ? (
+                      {o === "pending" || o === "void" ? (
                         <span className="rounded-sm bg-zinc-800 px-2 py-0.5 text-[10px] font-black uppercase tracking-tighter text-zinc-400">
-                          Pending
+                          {o === "void" ? "No result" : "Pending"}
                         </span>
                       ) : (
                         <>
@@ -258,6 +260,10 @@ export default async function ProfilePage() {
               })
             )}
           </div>
+        </section>
+
+        <section className="mt-8 rounded-xl border border-zinc-800 bg-surface-container p-6">
+          <PickRemindersToggle />
         </section>
 
         <SignOutButton className="mt-8 flex h-14 w-full items-center justify-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 text-xs font-bold uppercase tracking-widest text-on-error hover:bg-zinc-800" />

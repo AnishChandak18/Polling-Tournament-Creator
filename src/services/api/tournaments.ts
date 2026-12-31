@@ -59,17 +59,31 @@ export async function rotateTournamentInvite(tournamentId: string) {
   });
 }
 
-export async function setMatchWinner(payload: {
-  tournamentId: string;
-  matchId: string;
-  winnerTeam: string;
-}) {
-  const { tournamentId, matchId, winnerTeam } = payload;
-  return apiRequest<{ ok: boolean }>(
-    `/api/tournaments/${tournamentId}/matches/${matchId}`,
-    {
-      method: "PATCH",
-      body: { winnerTeam },
-    }
+export async function leaveCircle(tournamentId: string) {
+  return apiRequest<{ left: boolean }>(`/api/tournaments/${tournamentId}/members/me`, { method: "DELETE" });
+}
+
+export async function removeCircleMember(tournamentId: string, userId: string) {
+  return apiRequest<{ removed: boolean }>(
+    `/api/tournaments/${tournamentId}/members/${encodeURIComponent(userId)}`,
+    { method: "DELETE" }
   );
+}
+
+export async function regenerateJoinCode(tournamentId: string) {
+  return apiRequest<{ joinCode: string }>(`/api/tournaments/${tournamentId}/join-code`, { method: "POST" });
+}
+
+export async function transferCircleOwnership(tournamentId: string, ownerId: string) {
+  return apiRequest<{ ownerId: string }>(`/api/tournaments/${tournamentId}`, {
+    method: "PATCH",
+    body: { ownerId },
+  });
+}
+
+export async function deleteCircle(tournamentId: string, confirmName: string) {
+  return apiRequest<{ deleted: boolean }>(`/api/tournaments/${tournamentId}`, {
+    method: "DELETE",
+    body: { confirmName },
+  });
 }

@@ -1,0 +1,95 @@
+{
+  "matchDetails": [
+    {
+      "matchDetailsMap": {
+        "key": "Sat, 28 Mar 2026",
+        "match": [
+          {
+            "matchInfo": {
+              "matchId": 900001,
+              "seriesId": 9241,
+              "seriesName": "Indian Premier League 2026",
+              "matchDesc": "1st Match",
+              "matchFormat": "T20",
+              "startDate": "1774706400000",
+              "endDate": "1774720800000",
+              "state": "Complete",
+              "status": "Royal Challengers Bengaluru won by 7 wkts",
+              "team1": { "teamId": 59, "teamName": "Kolkata Knight Riders", "teamSName": "KKR" },
+              "team2": { "teamId": 63, "teamName": "Royal Challengers Bengaluru", "teamSName": "RCB" },
+              "venueInfo": { "id": 31, "ground": "Eden Gardens", "city": "Kolkata", "timezone": "+05:30" }
+            },
+            "matchScore": {
+              "team1Score": { "inngs1": { "inningsId": 1, "runs": 174, "wickets": 8, "overs": 19.6 } },
+              "team2Score": { "inngs1": { "inningsId": 2, "runs": 177, "wickets": 3, "overs": 16.2 } }
+            }
+          }
+        ],
+        "seriesId": 9241
+      }
+    },
+    { "adDetail": { "name": "native_matches", "layout": "native_large", "position": 2 } },
+    {
+      "matchDetailsMap": {
+        "key": "Sun, 29 Mar 2026",
+        "match": [
+          {
+            "matchInfo": {
+              "matchId": 900002,
+              "seriesId": 9241,
+              "seriesName": "Indian Premier League 2026",
+              "matchDesc": "2nd Match",
+              "matchFormat": "T20",
+              "startDate": "1774778400000",
+              "state": "Complete",
+              "status": "No result",
+              "team1": { "teamId": 58, "teamName": "Chennai Super Kings", "teamSName": "CSK" },
+              "team2": { "teamId": 62, "teamName": "Mumbai Indians", "teamSName": "MI" },
+              "venueInfo": { "id": 11, "ground": "MA Chidambaram Stadium", "city": "Chennai", "timezone": "+05:30" }
+            }
+          },
+          {
+            "matchInfo": {
+              "matchId": 900003,
+              "seriesId": 9241,
+              "seriesName": "Indian Premier League 2026",
+              "matchDesc": "3rd Match",
+              "matchFormat": "T20",
+              "startDate": "1774864800000",
+              "state": "Upcoming",
+              "status": "Match starts at Mar 30, 14:00 GMT",
+              "team1": { "teamId": 255, "teamName": "Sunrisers Hyderabad", "teamSName": "SRH" },
+              "team2": { "teamId": 64, "teamName": "Rajasthan Royals", "teamSName": "RR" },
+              "venueInfo": { "id": 37, "ground": "Rajiv Gandhi International Stadium", "city": "Hyderabad", "timezone": "+05:30" }
+            }
+          }
+        ],
+        "seriesId": 9241
+      }
+    },
+    {
+      "matchDetailsMap": {
+        "key": "Sun, 31 May 2026",
+        "match": [
+          {
+            "matchInfo": {
+              "matchId": 900074,
+              "seriesId": 9241,
+              "seriesName": "Indian Premier League 2026",
+              "matchDesc": "Final",
+              "matchFormat": "T20",
+              "startDate": "1780236000000",
+              "state": "Upcoming",
+              "status": "Match starts at May 31, 14:00 GMT",
+              "team1": { "teamId": 0, "teamName": "TBC", "teamSName": "TBC" },
+              "team2": { "teamId": 0, "teamName": "TBC", "teamSName": "TBC" },
+              "venueInfo": { "id": 27, "ground": "Narendra Modi Stadium", "city": "Ahmedabad", "timezone": "+05:30" }
+            }
+          }
+        ],
+        "seriesId": 9241
+      }
+    }
+  ],
+  "appIndex": { "seoTitle": "Indian Premier League 2026 Schedule", "webURL": "" }
+}

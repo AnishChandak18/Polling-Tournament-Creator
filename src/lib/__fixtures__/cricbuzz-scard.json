@@ -1,0 +1,27 @@
+{
+  "scoreCard": [
+    {
+      "matchId": 900001,
+      "inningsId": 1,
+      "batTeamDetails": { "batTeamId": 59, "batTeamName": "Kolkata Knight Riders", "batTeamShortName": "KKR" },
+      "bowlTeamDetails": { "bowlTeamId": 63, "bowlTeamName": "Royal Challengers Bengaluru", "bowlTeamShortName": "RCB" },
+      "scoreDetails": { "ballNbr": 0, "isDeclared": false, "isFollowOn": false, "overs": 20.0, "revisedOvers": 0, "runRate": 8.7, "runs": 174, "wickets": 8, "runsPerBall": 1.45 }
+    },
+    {
+      "matchId": 900001,
+      "inningsId": 2,
+      "batTeamDetails": { "batTeamId": 63, "batTeamName": "Royal Challengers Bengaluru", "batTeamShortName": "RCB" },
+      "bowlTeamDetails": { "bowlTeamId": 59, "bowlTeamName": "Kolkata Knight Riders", "bowlTeamShortName": "KKR" },
+      "scoreDetails": { "ballNbr": 0, "overs": 16.2, "runRate": 10.84, "runs": 177, "wickets": 3 }
+    }
+  ],
+  "matchHeader": {
+    "matchId": 900001,
+    "state": "Complete",
+    "status": "Royal Challengers Bengaluru won by 7 wkts",
+    "tossResults": { "tossWinnerId": 63, "tossWinnerName": "Royal Challengers Bengaluru", "decision": "Bowling" },
+    "result": { "resultType": "win", "winningTeam": "Royal Challengers Bengaluru", "winningteamId": 63, "winningMargin": 7, "winByRuns": false, "winByInnings": false }
+  },
+  "isMatchComplete": true,
+  "status": "Royal Challengers Bengaluru won by 7 wkts"
+}

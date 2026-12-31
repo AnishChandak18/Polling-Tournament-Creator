@@ -8,6 +8,7 @@ export function formatMatchTopLine(
   const series = meta?.seriesName?.trim() || "IPL";
   if (match.status === "LIVE") return `${series} • LIVE`;
   if (match.status === "COMPLETED") return `${series} • FINAL`;
+  if (match.status === "NO_RESULT") return `${series} • NO RESULT`;
   if (opts?.kickoffPast && match.status === "UPCOMING") return `${series} • FINAL`;
   const start = new Date(match.matchDate).getTime();
   const delta = start - Date.now();

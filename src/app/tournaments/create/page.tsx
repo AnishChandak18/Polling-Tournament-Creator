@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { defaultSeason } from "@/lib/season";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/FormField";
@@ -13,7 +14,7 @@ import { navigateSpa } from "@/lib/client-navigation";
 export default function CreateTournamentPage() {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [season, setSeason] = useState("2026");
+  const [season, setSeason] = useState(() => defaultSeason());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +57,7 @@ export default function CreateTournamentPage() {
                   Live leaderboard updates
                 </div>
                 <div className="rounded-xl border border-outline-variant/15 bg-surface-container-high px-4 py-3 text-sm">
-                  Fixtures refresh when you open your circle
+                  Fixtures for the season load automatically
                 </div>
               </div>
             </div>
@@ -87,7 +88,7 @@ export default function CreateTournamentPage() {
                     id="tournament-season"
                     value={season}
                     onChange={(e) => setSeason(e.target.value)}
-                    placeholder="2026"
+                    placeholder={defaultSeason()}
                     className="h-11"
                   />
                 </FormField>

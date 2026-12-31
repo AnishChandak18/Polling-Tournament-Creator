@@ -6,17 +6,24 @@
 /** ~T20 window: after this from kickoff, treat match as finished for UI status. */
 export const MATCH_ASSUMED_DURATION_MS = 5.5 * 60 * 60 * 1000;
 
-export type MatchStatusValue = "UPCOMING" | "LIVE" | "COMPLETED";
+export type MatchStatusValue = "UPCOMING" | "LIVE" | "COMPLETED" | "NO_RESULT";
+
+/**
+ * How long after the scheduled end we keep asking the API for a result. After this a
+ * match without a winner is left alone (it scores nothing) instead of being retried forever.
+ */
+export const RESULT_LOOKUP_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
  * Status a match should have at `nowMs`. A match with a recorded winner is final and
  * stays COMPLETED, so a result set early (or by the owner) can never reopen voting.
  */
 export function nextMatchStatus(
-  match: { matchDate: Date; winnerTeam: string | null },
+  match: { matchDate: Date; winnerTeam: string | null; status?: string },
   nowMs: number
 ): MatchStatusValue {
   if (match.winnerTeam) return "COMPLETED";
+  if (match.status === "NO_RESULT") return "NO_RESULT";
   const start = match.matchDate.getTime();
   if (nowMs >= start + MATCH_ASSUMED_DURATION_MS) return "COMPLETED";
   if (nowMs >= start) return "LIVE";
@@ -138,4 +145,29 @@ export function inferWinnerFromScoreboard(
   }
 
   return null;
+}
+
+const NO_RESULT_PATTERNS = [
+  /\bno result\b/,
+  /\babandoned\b/,
+  /\bcalled off\b/,
+  /\bwashed out\b/,
+  /\bcancell?ed\b/,
+];
+
+/** True for result text such as "No result", "Match abandoned due to rain". */
+export function isNoResultText(text: string): boolean {
+  const n = normalizeName(text);
+  return NO_RESULT_PATTERNS.some((re) => re.test(n));
+}
+
+/**
+ * True when a scoreboard payload says the match ended without a winner. Only checked
+ * after {@link inferWinnerFromScoreboard} found no winner.
+ */
+export function isNoResultScoreboard(scoreboard: unknown): boolean {
+  if (!scoreboard || typeof scoreboard !== "object") return false;
+  const strings: string[] = [];
+  collectStringsDeep(scoreboard, strings);
+  return strings.some((s) => isNoResultText(s));
 }
