@@ -107,18 +107,18 @@ About 60–75 minutes before voting locks, each player who hasn't picked the mat
 
 Live scores on the match page are cached on the server (60 seconds while a match is live, `LIVE_SCORE_CACHE_SECONDS` to change), so many viewers share one cricket API call.
 
-**Cricket data providers:**
+**Cricket data (Cricbuzz Cricket on RapidAPI):**
 
-Set one key in Vercel. The two providers use different match ids, so keep a season on the provider it started with; the fixtures job refuses to mix them.
+Set `RAPIDAPI_KEY` in Vercel.
 
-| | Cricbuzz Cricket on RapidAPI (`RAPIDAPI_KEY`, recommended) | CricAPI (`CRICAPI_API_KEY`, fallback) |
-| --- | --- | --- |
-| Fixtures | `/series/v1/{id}`: the whole season in one call. The IPL series is found by name in `/series/v1/league`; setting `RAPIDAPI_IPL_SERIES_ID` (2026 = 9241, 2027 = 9249) saves that call on every run | `series_info`; the series GUID is found by name, or set `CRICAPI_SERIES_ID_IPL` |
-| Results | Result line from the same series list, then the scorecard | `series_info`, then `match_info` |
-| Live page | Scorecard (`scard`) and commentary (`comm`) | Scorecard every 5 minutes, no commentary |
-| Plan needed | PRO ($9.99/month, 20,000 calls) for a season with live scores: about 480 calls per watched match at the 60-second cache, plus about 4 a day for fixtures. The free plan (200/month) only covers fixtures and results | Free (100/day) |
+| | |
+| --- | --- |
+| Fixtures | `/series/v1/{id}`: the whole season in one call. The IPL series is found by name in `/series/v1/league`; setting `RAPIDAPI_IPL_SERIES_ID` (2026 = 9241, 2027 = 9249) saves that call on every run |
+| Results | Result line from the same series list, then the scorecard |
+| Live page | Scorecard (`scard`) and commentary (`comm`) |
+| Plan needed | PRO ($9.99/month, 20,000 calls) for a season with live scores: about 480 calls per watched match at the 60-second cache, plus about 4 a day for fixtures. The free plan (200/month) only covers fixtures and results |
 
-If neither key is set, the fixtures job fails rather than loading made-up matches. Playoff matches are added once both teams are known.
+Without the key the fixtures job fails rather than loading made-up matches. Playoff matches are added once both teams are known.
 
 ## Updating the database
 

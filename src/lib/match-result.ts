@@ -112,8 +112,7 @@ export function inferWinnerFromScoreboard(
     (typeof root.winnerTeamName === "string" && root.winnerTeamName) ||
     (typeof root.winningTeam === "string" && root.winningTeam) ||
     (typeof root.winner === "string" && root.winner) ||
-    (typeof root.resultWinnerTeam === "string" && root.resultWinnerTeam) ||
-    (typeof root.matchWinner === "string" && root.matchWinner);
+    (typeof root.resultWinnerTeam === "string" && root.resultWinnerTeam);
 
   if (typeof directWinner === "string" && directWinner.trim()) {
     const team = matchTeamName(directWinner, team1, team2);

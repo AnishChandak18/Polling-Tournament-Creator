@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserOrThrow } from "@/lib/currentUser";
 import { HttpError } from "@/services/server/api/errors";
-import { fetchMatchLive, liveCacheSeconds } from "@/lib/match-feed";
+import { fetchRapidApiMatchLive } from "@/lib/ipl-rapidapi";
 import { isLocalDevMode } from "@/lib/local-dev";
 
 /** Offline stand-in for the cricket API live payload in local dev mode. */
@@ -43,6 +43,16 @@ function mockLivePayload(team1: string, team2: string, matchDate: Date) {
   };
 }
 
+/**
+ * Seconds a live payload is shared by every viewer before the API is asked again. Each
+ * refresh costs two calls (scorecard + commentary), so 60 s is about 480 calls for a
+ * 4-hour match. LIVE_SCORE_CACHE_SECONDS overrides it (minimum 10).
+ */
+function liveCacheSeconds(): number {
+  const fromEnv = Number(process.env.LIVE_SCORE_CACHE_SECONDS);
+  return Number.isFinite(fromEnv) && fromEnv >= 10 ? Math.floor(fromEnv) : 60;
+}
+
 /** Finished matches change rarely; keep their final scorecard longer. */
 const FINISHED_CACHE_SECONDS = 600;
 
@@ -52,8 +62,8 @@ const FINISHED_CACHE_SECONDS = 600;
  * match isn't served from the short live cache entry or vice versa.
  */
 function cachedLivePayload(iplMatchId: string, isLive: boolean) {
-  const seconds = isLive ? liveCacheSeconds(iplMatchId) : FINISHED_CACHE_SECONDS;
-  return unstable_cache(() => fetchMatchLive(iplMatchId), ["match-live", iplMatchId, String(seconds)], {
+  const seconds = isLive ? liveCacheSeconds() : FINISHED_CACHE_SECONDS;
+  return unstable_cache(() => fetchRapidApiMatchLive(iplMatchId), ["match-live", iplMatchId, String(seconds)], {
     revalidate: seconds,
   })();
 }

@@ -51,7 +51,7 @@ function PaceStat({ label, value, accent = false }) {
 
 /**
  * Live Arena: score header, crease, bowler and pace panels (shown only when the feed has
- * that data; CricAPI matches have none) and the commentary feed.
+ * that data) and the commentary feed.
  */
 export default function LiveArenaClient({ matchId, team1, team2 }) {
   const [loading, setLoading] = useState(true);

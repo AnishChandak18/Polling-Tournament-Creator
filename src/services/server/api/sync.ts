@@ -3,8 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { sendPickReminders } from "@/services/server/reminders";
 import { fetchIplFixtures } from "@/lib/ipl";
 import type { IplFixture } from "@/lib/ipl";
-import { fetchCompletedMatches, fetchMatchScoreboard } from "@/lib/match-feed";
-import { isCricApiId } from "@/lib/cricapi";
+import { fetchRapidApiCompletedMatches, fetchRapidApiScoreboard } from "@/lib/ipl-rapidapi";
 import { recalculateTournamentScores } from "@/lib/leaderboard";
 import {
   MATCH_ASSUMED_DURATION_MS,
@@ -43,42 +42,11 @@ function fixtureData(fx: IplFixture) {
   };
 }
 
-/**
- * Refuses a schedule whose ids come from a different provider than the matches already
- * stored for those seasons (Cricbuzz ids are numeric, CricAPI ids are GUIDs). Upserting
- * it would list every match twice and split the picks between the copies.
- */
-function providerOf(iplMatchId: string): "cricapi" | "cricbuzz" | null {
-  if (isCricApiId(iplMatchId)) return "cricapi";
-  return /^\d+$/.test(iplMatchId) ? "cricbuzz" : null;
-}
-
-async function assertSameProvider(fixtures: IplFixture[]): Promise<void> {
-  if (fixtures.length === 0) return;
-  const incoming = providerOf(fixtures[0].iplMatchId);
-  const seasons = [...new Set(fixtures.map((fx) => seasonOf(fx.matchDate)))];
-  const stored = await prisma.match.findMany({
-    where: { season: { in: seasons }, iplMatchId: { not: null } },
-    select: { iplMatchId: true },
-  });
-  const other = stored.filter((m) => {
-    const p = m.iplMatchId ? providerOf(m.iplMatchId) : null;
-    return p !== null && p !== incoming;
-  });
-  if (other.length > 0) {
-    throw new Error(
-      `Season ${seasons.join(", ")} already has ${other.length} matches from the other cricket API; ` +
-        "keep the provider it was synced with (RAPIDAPI_KEY or CRICAPI_API_KEY) for the rest of the season"
-    );
-  }
-}
-
 /** Upserts the IPL schedule into the shared Match table, a few rows at a time. */
 export async function syncFixtures(): Promise<{ fixtures: number; skipped?: string }> {
   if (isLocalDevMode()) return { fixtures: 0, skipped: "local dev mode (offline)" };
 
   const fixtures = await fetchIplFixtures();
-  await assertSameProvider(fixtures);
   const batch = 10; // bounded concurrency: never more than a handful of DB connections
   for (let i = 0; i < fixtures.length; i += batch) {
     await Promise.all(
@@ -130,7 +98,7 @@ async function lookUpOutcome(
   }
 
   // One scoreboard call per match per run; the next scheduled run retries.
-  const scoreboard = await fetchMatchScoreboard(match.iplMatchId).catch(() => null);
+  const scoreboard = await fetchRapidApiScoreboard(match.iplMatchId).catch(() => null);
   const team = inferWinnerFromScoreboard(scoreboard, match.team1, match.team2);
   if (team) return { kind: "winner", team };
   if (isNoResultScoreboard(scoreboard)) return { kind: "no_result" };
@@ -156,9 +124,7 @@ async function resolveResults(nowMs: number): Promise<{ resolved: string[]; noRe
   });
   if (pending.length === 0) return { resolved: [], noResult: [] };
 
-  const fromSchedule = await fetchCompletedMatches(
-    pending.flatMap((m) => (m.iplMatchId ? [m.iplMatchId] : []))
-  ).catch(() => []);
+  const fromSchedule = await fetchRapidApiCompletedMatches().catch(() => []);
   const scheduleResultById = new Map(fromSchedule.map((m) => [String(m.matchId), m.winnerTeamName]));
 
   const resolved: string[] = [];

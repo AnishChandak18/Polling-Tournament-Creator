@@ -1,5 +1,4 @@
 import { fetchIplMatchInfosFromRapidApi, isRapidApiConfigured } from "@/lib/ipl-rapidapi";
-import { fetchIplMatchesFromCricApi, isCricApiConfigured } from "@/lib/cricapi";
 import type { MatchDisplayMeta } from "@/lib/match-display";
 
 export type { MatchDisplayMeta } from "@/lib/match-display";
@@ -40,14 +39,6 @@ function epochMs(v: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** CricAPI `dateTimeGMT` is UTC without a zone suffix ("2026-03-28T14:00:00"). */
-function gmtDate(v: unknown): Date | null {
-  const s = str(v);
-  if (!s) return null;
-  const d = new Date(/(z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s}Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
 function compactMeta(meta: MatchDisplayMeta): MatchDisplayMeta | null {
   const entries = Object.entries(meta).filter(([, v]) => v != null && v !== "");
   return entries.length ? (Object.fromEntries(entries) as MatchDisplayMeta) : null;
@@ -83,40 +74,6 @@ export function fixtureFromCricbuzz(mi: Json): IplFixture | null {
   };
 }
 
-/** A CricAPI `series_info` match row as a fixture; null when incomplete. */
-export function fixtureFromCricApi(row: Json): IplFixture | null {
-  const iplMatchId = str(row.id);
-  const matchDate = gmtDate(row.dateTimeGMT);
-  const teams = Array.isArray(row.teams) ? row.teams.map(str) : [];
-  const [team1, team2] = teams;
-  if (!iplMatchId || !matchDate || !isRealTeam(team1 ?? null) || !isRealTeam(team2 ?? null)) return null;
-
-  const shortName = (team: string) => {
-    const info = Array.isArray(row.teamInfo) ? row.teamInfo.map(obj) : [];
-    return str(info.find((t) => str(t?.name) === team)?.shortname);
-  };
-  // "Mumbai Indians vs Chennai Super Kings, 3rd Match, Indian Premier League 2026"
-  const matchDesc = str(row.name)?.split(",")[1]?.trim() ?? null;
-  // "Wankhede Stadium, Mumbai"
-  const [ground, city] = (str(row.venue) ?? "").split(",").map((s) => s.trim());
-
-  return {
-    iplMatchId,
-    matchDate,
-    team1: team1!,
-    team2: team2!,
-    venue: ground || null,
-    displayMeta: compactMeta({
-      matchDesc,
-      matchFormat: str(row.matchType)?.toUpperCase() ?? null,
-      seriesName: str(row.seriesName),
-      venueCity: city || null,
-      team1Short: shortName(team1!),
-      team2Short: shortName(team2!),
-    }),
-  };
-}
-
 function sortedUnique(fixtures: Array<IplFixture | null>): IplFixture[] {
   const byId = new Map<string, IplFixture>();
   for (const fx of fixtures) if (fx && !byId.has(fx.iplMatchId)) byId.set(fx.iplMatchId, fx);
@@ -124,17 +81,12 @@ function sortedUnique(fixtures: Array<IplFixture | null>): IplFixture[] {
 }
 
 /**
- * The IPL schedule from one provider: Cricbuzz (RapidAPI) when RAPIDAPI_KEY is set, else
- * CricAPI. The two use different match ids, so they are never merged (that would list
- * every match twice). A provider error is thrown, not papered over, so a failed sync
- * leaves the stored schedule as it was.
+ * The IPL schedule from Cricbuzz (RapidAPI). A provider error is thrown, not papered
+ * over, so a failed sync leaves the stored schedule as it was.
  */
 export async function fetchIplFixtures(): Promise<IplFixture[]> {
-  if (isRapidApiConfigured()) {
-    return sortedUnique((await fetchIplMatchInfosFromRapidApi()).map(fixtureFromCricbuzz));
+  if (!isRapidApiConfigured()) {
+    throw new Error("No cricket API configured: set RAPIDAPI_KEY");
   }
-  if (isCricApiConfigured()) {
-    return sortedUnique((await fetchIplMatchesFromCricApi()).map(fixtureFromCricApi));
-  }
-  throw new Error("No cricket API configured: set RAPIDAPI_KEY (recommended) or CRICAPI_API_KEY");
+  return sortedUnique((await fetchIplMatchInfosFromRapidApi()).map(fixtureFromCricbuzz));
 }

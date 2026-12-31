@@ -40,27 +40,6 @@ describe("Cricbuzz scard", () => {
   });
 });
 
-describe("CricAPI match_info", () => {
-  const data = {
-    status: "Mumbai Indians won by 5 wkts",
-    matchWinner: "Mumbai Indians",
-    score: [
-      { r: 180, w: 6, o: 20, inning: "Chennai Super Kings Inning 1" },
-      { r: 181, w: 5, o: 19.1, inning: "Mumbai Indians Inning 1" },
-    ],
-  };
-
-  it("reads innings, status and winner", () => {
-    expect(formatInnings(inningsForTeam(parseInnings(data), "Mumbai Indians"))).toBe("181/5");
-    expect(parseStatusLine(data)).toBe("Mumbai Indians won by 5 wkts");
-    expect(inferWinnerFromScoreboard(data, "Chennai Super Kings", "Mumbai Indians")).toBe("Mumbai Indians");
-  });
-
-  it("does not show the API's own success flag as the match status", () => {
-    expect(parseStatusLine({ status: "success", data: { score: [] } })).toBeNull();
-  });
-});
-
 describe("parseCommentary", () => {
   it("reads commentaryList and fills in bold placeholders", () => {
     expect(parseCommentary(comm)).toEqual([
@@ -69,7 +48,7 @@ describe("parseCommentary", () => {
     ]);
   });
 
-  it("is empty for CricAPI, which has no commentary", () => {
+  it("is empty without a commentary payload", () => {
     expect(parseCommentary(null)).toEqual([]);
   });
 });
@@ -105,7 +84,7 @@ describe("parseMiniscore", () => {
     expect(m.pace.requiredRunRate).toBeNull();
   });
 
-  it("falls back to the scorecard's run rate and is empty without commentary (CricAPI)", () => {
+  it("falls back to the scorecard's run rate and is empty without commentary", () => {
     const m = parseMiniscore(null, scard);
     expect(m.striker).toBeNull();
     expect(m.bowler).toBeNull();
@@ -113,8 +92,8 @@ describe("parseMiniscore", () => {
     expect(parseMiniscore(null, null).pace.currentRunRate).toBeNull();
   });
 
-  it("works the run rate out from CricAPI runs and overs (16.2 overs = 98 balls)", () => {
-    const cricapi = { score: [{ r: 150, w: 4, o: 16.2, inning: "Chennai Super Kings Inning 1" }] };
-    expect(parseMiniscore(null, cricapi).pace.currentRunRate).toBe(9.18);
+  it("works the run rate out from runs and overs when none is given (16.2 overs = 98 balls)", () => {
+    const sb = { scoreCard: [{ batTeamDetails: { batTeamName: "Chennai Super Kings" }, scoreDetails: { runs: 150, wickets: 4, overs: 16.2 } }] };
+    expect(parseMiniscore(null, sb).pace.currentRunRate).toBe(9.18);
   });
 });

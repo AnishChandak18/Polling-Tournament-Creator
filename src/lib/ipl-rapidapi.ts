@@ -1,6 +1,6 @@
 /**
- * RapidAPI — "Cricbuzz Cricket" (cricbuzz-cricket.p.rapidapi.com). The primary provider:
- * fixtures, results and the live scorecard all use Cricbuzz match ids.
+ * RapidAPI — "Cricbuzz Cricket" (cricbuzz-cricket.p.rapidapi.com), the app's cricket
+ * data provider: fixtures, results, the live scorecard and commentary.
  *
  * Required: RAPIDAPI_KEY
  * Optional:

@@ -1,11 +1,10 @@
 /**
- * Reads the live payload from either cricket API into what the Live Arena shows:
+ * Reads the Cricbuzz live payload into what the Live Arena shows:
  * innings scores, the status line and recent commentary. Pure, so it is unit-tested.
  *
  * Scorecard shapes handled:
  * - Cricbuzz `scard`: `scoreCard[] { batTeamDetails { batTeamName, batTeamShortName }, scoreDetails { runs, wickets, overs } }`
  * - Cricbuzz `scard` (newer, lower-case): `scorecard[] { batteamname, batteamsname, score, wickets, overs }`
- * - CricAPI `match_info`: `score[] { r, w, o, inning: "Mumbai Indians Inning 1" }`
  */
 
 export type InningsScore = {
@@ -64,25 +63,13 @@ function inningsFromRow(row: Json): InningsScore | null {
       overs: str(row.overs),
     };
   }
-  if ("r" in row && "inning" in row) {
-    const runs = num(row.r);
-    if (runs === null) return null;
-    const inning = str(row.inning) ?? "";
-    return {
-      team: inning.replace(/\s+inning\s*\d*\s*$/i, "").trim() || null,
-      teamShort: null,
-      runs,
-      wickets: num(row.w),
-      overs: str(row.o),
-    };
-  }
   return null;
 }
 
 export function parseInnings(scoreboard: unknown): InningsScore[] {
   const root = unwrap(scoreboard);
   if (!root) return [];
-  const rows = [root.scoreCard, root.scorecard, root.score].find(Array.isArray) as unknown[] | undefined;
+  const rows = [root.scoreCard, root.scorecard].find(Array.isArray) as unknown[] | undefined;
   if (!rows) return [];
   return rows.map((r) => (obj(r) ? inningsFromRow(obj(r)!) : null)).filter((x): x is InningsScore => !!x);
 }
@@ -94,8 +81,7 @@ export function parseStatusLine(scoreboard: unknown): string | null {
   const header = obj(root.matchHeader) ?? obj(root.matchheader);
   for (const v of [root.status, header?.status, root.result, root.state]) {
     const s = str(v);
-    // CricAPI wraps payloads in { status: "success" }; that is not a match status.
-    if (s && !/^(success|failure)$/i.test(s)) return s;
+    if (s) return s;
   }
   return null;
 }
@@ -239,7 +225,7 @@ function rate(v: unknown): number | null {
 
 /**
  * The crease and pace details from a `comm` payload's `miniscore`, falling back to the
- * latest scorecard innings for the run rate. CricAPI has no such data: everything is null.
+ * latest scorecard innings for the run rate. Without a miniscore the batters and bowler are null.
  */
 export function parseMiniscore(commentary: unknown, scoreboard?: unknown): Miniscore {
   const root = obj(commentary);
@@ -257,7 +243,7 @@ export function parseMiniscore(commentary: unknown, scoreboard?: unknown): Minis
     currentRunRate = rate(pick(obj(last?.scoreDetails) ?? last, ["runRate", "runrate", "rr"]));
   }
   if (currentRunRate === null) {
-    // CricAPI gives runs and overs only: work the rate out from the latest innings.
+    // No run rate given: work it out from the latest innings' runs and overs.
     const latest = parseInnings(scoreboard).at(-1);
     const balls = latest?.overs ? ballsFromOvers(latest.overs) : null;
     if (latest && balls) currentRunRate = Math.round((latest.runs / balls) * 6 * 100) / 100;
