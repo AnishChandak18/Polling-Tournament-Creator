@@ -3,11 +3,9 @@ export {
   listTournamentsForCurrentUser,
   createTournamentForCurrentUser,
   getTournamentForCurrentUserById,
-  setMatchWinnerForOwner,
 } from "@/services/server/api/tournaments";
 export { createVoteForCurrentUser } from "@/services/server/api/votes";
 export { getLeaderboardForCurrentUser } from "@/services/server/api/leaderboard";
-export { upsertIplFixturesForTournament } from "@/services/server/api/sync";
 export { joinTournamentForCurrentUser } from "@/services/server/api/join";
 export { patchProfileForCurrentUser } from "@/services/server/api/profile";
 export {

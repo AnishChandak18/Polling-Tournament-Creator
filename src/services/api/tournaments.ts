@@ -58,18 +58,3 @@ export async function rotateTournamentInvite(tournamentId: string) {
     method: "POST",
   });
 }
-
-export async function setMatchWinner(payload: {
-  tournamentId: string;
-  matchId: string;
-  winnerTeam: string;
-}) {
-  const { tournamentId, matchId, winnerTeam } = payload;
-  return apiRequest<{ ok: boolean }>(
-    `/api/tournaments/${tournamentId}/matches/${matchId}`,
-    {
-      method: "PATCH",
-      body: { winnerTeam },
-    }
-  );
-}

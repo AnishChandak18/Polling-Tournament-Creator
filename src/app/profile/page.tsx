@@ -17,6 +17,7 @@ function outcomeForVote(row: {
   winnerTeam: string | null;
   matchStatus: string;
 }) {
+  if (row.matchStatus === "NO_RESULT") return "void" as const;
   if (row.matchStatus !== "COMPLETED" || !row.winnerTeam) return "pending" as const;
   return row.winnerTeam === row.teamVoted ? ("win" as const) : ("loss" as const);
 }
@@ -234,9 +235,9 @@ export default async function ProfilePage() {
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
-                      {o === "pending" ? (
+                      {o === "pending" || o === "void" ? (
                         <span className="rounded-sm bg-zinc-800 px-2 py-0.5 text-[10px] font-black uppercase tracking-tighter text-zinc-400">
-                          Pending
+                          {o === "void" ? "No result" : "Pending"}
                         </span>
                       ) : (
                         <>

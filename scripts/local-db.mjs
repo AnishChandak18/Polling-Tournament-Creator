@@ -74,7 +74,7 @@ async function seed() {
   try {
     const summary = await seedLocal(client);
     console.log(
-      `✔ Seeded local DB: ${summary.users} users, ${summary.circles} circles, ${summary.matchesPerCircle} matches per circle, ${summary.votes} votes.`
+      `✔ Seeded local DB: ${summary.users} users, ${summary.circles} circles, ${summary.matches} shared matches, ${summary.votes} votes.`
     );
   } finally {
     await client.$disconnect();

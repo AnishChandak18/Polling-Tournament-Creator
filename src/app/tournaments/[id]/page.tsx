@@ -40,7 +40,7 @@ export default async function TournamentDetailPage({
   if (!tournament) redirect("/tournaments");
 
   const visibleMatches = tournament.matches
-    .filter((m) => m.status !== "COMPLETED")
+    .filter((m) => m.status !== "COMPLETED" && m.status !== "NO_RESULT")
     .sort((a, b) => a.matchDate.getTime() - b.matchDate.getTime());
 
   const isOwner = tournament.ownerId === dbUser.id;
@@ -112,6 +112,7 @@ export default async function TournamentDetailPage({
             visibleMatches.map((m) => (
               <MatchVoteCard
                 key={m.id}
+                tournamentId={tournamentId}
                 match={{
                   id: m.id,
                   team1: m.team1,

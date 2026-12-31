@@ -1,242 +1,199 @@
-import { Prisma, type TournamentStatus } from "@prisma/client";
+import { Prisma, type MatchStatus, type TournamentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { fetchIplFixtures } from "@/lib/ipl";
 import type { IplFixture } from "@/lib/ipl";
 import { fetchRapidApiCompletedMatches, fetchRapidApiMatchLive } from "@/lib/ipl-rapidapi";
 import { recalculateTournamentScores } from "@/lib/leaderboard";
-import { inferWinnerFromScoreboard, matchTeamName, nextMatchStatus } from "@/lib/match-result";
+import {
+  MATCH_ASSUMED_DURATION_MS,
+  RESULT_LOOKUP_WINDOW_MS,
+  inferWinnerFromScoreboard,
+  isNoResultScoreboard,
+  isNoResultText,
+  matchTeamName,
+  nextMatchStatus,
+} from "@/lib/match-result";
 import { isLocalDevMode } from "@/lib/local-dev";
 
-export { MATCH_ASSUMED_DURATION_MS } from "@/lib/match-result";
+/**
+ * Scheduled sync (run by /api/cron/sync, never during page loads):
+ *   - fixtures: fetch the IPL schedule once and upsert one shared Match row per fixture.
+ *   - results:  move matches through UPCOMING → LIVE → COMPLETED by the clock, look up
+ *               winners for recently finished matches, mark washed-out ones NO_RESULT,
+ *               and rescore the circles that picked on them.
+ *
+ * Local dev mode never calls the cricket APIs: only the clock-based status step runs.
+ */
 
-/** After first DB error, skip `displayMeta` until process restart (column added → restart dev server). */
-let skipDisplayMetaColumn = false;
+/** Calendar year of the match, used as its IPL season (the IPL never spans New Year). */
+export function seasonOf(matchDate: Date): string {
+  return String(matchDate.getUTCFullYear());
+}
 
-async function reconcileMatchStatusesForTournamentIds(tournamentIds: string[]) {
-  if (tournamentIds.length === 0) return;
-  const nowMs = Date.now();
-  const matches = await prisma.match.findMany({
-    where: { tournamentId: { in: tournamentIds } },
+function fixtureData(fx: IplFixture) {
+  return {
+    season: seasonOf(fx.matchDate),
+    matchDate: fx.matchDate,
+    venue: fx.venue ?? null,
+    team1: fx.team1,
+    team2: fx.team2,
+    displayMeta: fx.displayMeta != null ? (fx.displayMeta as Prisma.InputJsonValue) : Prisma.JsonNull,
+  };
+}
+
+/** Upserts the IPL schedule into the shared Match table, a few rows at a time. */
+export async function syncFixtures(): Promise<{ fixtures: number; skipped?: string }> {
+  if (isLocalDevMode()) return { fixtures: 0, skipped: "local dev mode (offline)" };
+
+  const fixtures = await fetchIplFixtures();
+  const batch = 10; // bounded concurrency: never more than a handful of DB connections
+  for (let i = 0; i < fixtures.length; i += batch) {
+    await Promise.all(
+      fixtures.slice(i, i + batch).map((fx) =>
+        prisma.match.upsert({
+          where: { iplMatchId: fx.iplMatchId },
+          create: { iplMatchId: fx.iplMatchId, ...fixtureData(fx) },
+          update: fixtureData(fx),
+          select: { id: true },
+        })
+      )
+    );
+  }
+  return { fixtures: fixtures.length };
+}
+
+/** Clock-based status for matches that have started and are not decided yet. */
+async function reconcileStatuses(nowMs: number): Promise<number> {
+  const candidates = await prisma.match.findMany({
+    where: {
+      winnerTeam: null,
+      status: { in: ["UPCOMING", "LIVE"] },
+      matchDate: { lte: new Date(nowMs) },
+    },
     select: { id: true, matchDate: true, status: true, winnerTeam: true },
   });
-  // A match with a recorded winner is final: never move it back to UPCOMING/LIVE
-  // (that would reopen voting after the result is known). Only write rows that change.
-  const updates = matches
-    .map((m) => ({
-      id: m.id,
-      current: m.status,
-      next: nextMatchStatus(m, nowMs),
-    }))
-    .filter((m) => m.next !== m.current)
-    .map((m) =>
-      prisma.match.update({
-        where: { id: m.id },
-        data: { status: m.next },
-      })
-    );
-  const chunk = 50;
-  for (let i = 0; i < updates.length; i += chunk) {
-    await prisma.$transaction(updates.slice(i, i + chunk));
+
+  let changed = 0;
+  for (const m of candidates) {
+    const next = nextMatchStatus(m, nowMs);
+    if (next === m.status) continue;
+    await prisma.match.update({ where: { id: m.id }, data: { status: next } });
+    changed += 1;
   }
+  return changed;
 }
 
-/** Derive circle-level status from match rows (updated after each sync). */
-async function updateTournamentStatusesForIds(tournamentIds: string[]) {
-  const unique = [...new Set(tournamentIds.filter(Boolean))];
-  if (unique.length === 0) return;
+type Outcome = { kind: "winner"; team: string } | { kind: "no_result" } | { kind: "unknown" };
 
-  for (const tid of unique) {
-    const matches = await prisma.match.findMany({
-      where: { tournamentId: tid },
-      select: { status: true },
-    });
-    if (matches.length === 0) continue;
-
-    let next: TournamentStatus;
-    if (matches.every((m) => m.status === "COMPLETED")) {
-      next = "COMPLETED";
-    } else if (matches.every((m) => m.status === "UPCOMING")) {
-      next = "UPCOMING";
-    } else {
-      next = "ONGOING";
-    }
-
-    await prisma.tournament.update({
-      where: { id: tid },
-      data: { status: next },
-    });
+async function lookUpOutcome(
+  match: { iplMatchId: string; team1: string; team2: string },
+  scheduleResultById: Map<string, string>
+): Promise<Outcome> {
+  const scheduleText = scheduleResultById.get(match.iplMatchId);
+  if (scheduleText) {
+    const team = matchTeamName(scheduleText, match.team1, match.team2);
+    if (team) return { kind: "winner", team };
+    if (isNoResultText(scheduleText)) return { kind: "no_result" };
   }
+
+  // One scoreboard call per match per run; the next scheduled run retries.
+  const live = await fetchRapidApiMatchLive(match.iplMatchId).catch(() => null);
+  const scoreboard = live?.scoreboard ?? null;
+  const team = inferWinnerFromScoreboard(scoreboard, match.team1, match.team2);
+  if (team) return { kind: "winner", team };
+  if (isNoResultScoreboard(scoreboard)) return { kind: "no_result" };
+  return { kind: "unknown" };
 }
 
-/** Second fetch if the first fails or returns no scoreboard payload (transient API issues). */
-async function fetchRapidApiMatchLiveWithRetry(iplMatchId: string) {
-  const first = await fetchRapidApiMatchLive(iplMatchId).catch((err) => {
-    console.warn("[match-results] RapidAPI match live fetch failed (1st attempt)", {
-      iplMatchId,
-      err,
-    });
-    return null;
-  });
-  if (first?.scoreboard != null && typeof first.scoreboard === "object") {
-    return first;
-  }
-  await new Promise((r) => setTimeout(r, 1500));
-  return fetchRapidApiMatchLive(iplMatchId).catch((err) => {
-    console.warn("[match-results] RapidAPI match live fetch failed (2nd attempt)", {
-      iplMatchId,
-      err,
-    });
-    return null;
-  });
-}
-
-async function resolveCompletedWinnersForTournamentIds(tournamentIds: string[]) {
-  if (tournamentIds.length === 0) return;
-
+/**
+ * Looks up results for matches that finished within the last few days and have no winner.
+ * Older ones are left alone, so a match the API never resolves is not retried forever.
+ * Makes no API call when nothing is pending.
+ */
+async function resolveResults(nowMs: number): Promise<{ resolved: string[]; noResult: string[] }> {
   const pending = await prisma.match.findMany({
     where: {
-      tournamentId: { in: tournamentIds },
       status: "COMPLETED",
       winnerTeam: null,
       iplMatchId: { not: null },
+      matchDate: { gte: new Date(nowMs - MATCH_ASSUMED_DURATION_MS - RESULT_LOOKUP_WINDOW_MS) },
     },
-    select: {
-      id: true,
-      tournamentId: true,
-      iplMatchId: true,
-      team1: true,
-      team2: true,
-    },
+    select: { id: true, iplMatchId: true, team1: true, team2: true },
     orderBy: { matchDate: "desc" },
-    take: 25,
+    take: 10,
   });
+  if (pending.length === 0) return { resolved: [], noResult: [] };
 
-  if (pending.length === 0) return;
+  const fromSchedule = await fetchRapidApiCompletedMatches().catch(() => []);
+  const scheduleResultById = new Map(fromSchedule.map((m) => [String(m.matchId), m.winnerTeamName]));
 
-  const changedTournamentIds = new Set<string>();
-  const completedFromSchedule = await fetchRapidApiCompletedMatches().catch(() => []);
-  const scheduleWinnerByMatchId = new Map(
-    completedFromSchedule.map((m) => [String(m.matchId), m.winnerTeamName])
-  );
-  for (const match of pending) {
-    if (!match.iplMatchId) continue;
-    const scheduleWinnerRaw = scheduleWinnerByMatchId.get(String(match.iplMatchId)) ?? null;
-    let winner: string | null = scheduleWinnerRaw
-      ? matchTeamName(scheduleWinnerRaw, match.team1, match.team2)
-      : null;
-    if (!winner) {
-      const live = await fetchRapidApiMatchLiveWithRetry(match.iplMatchId);
-      winner = inferWinnerFromScoreboard(live?.scoreboard ?? null, match.team1, match.team2);
+  const resolved: string[] = [];
+  const noResult: string[] = [];
+  for (const m of pending) {
+    if (!m.iplMatchId) continue;
+    const outcome = await lookUpOutcome({ ...m, iplMatchId: m.iplMatchId }, scheduleResultById);
+    if (outcome.kind === "winner") {
+      await prisma.match.update({
+        where: { id: m.id },
+        data: { winnerTeam: outcome.team, status: "COMPLETED" },
+      });
+      resolved.push(m.id);
+    } else if (outcome.kind === "no_result") {
+      await prisma.match.update({ where: { id: m.id }, data: { status: "NO_RESULT" } });
+      noResult.push(m.id);
     }
-    if (!winner) continue;
+  }
+  return { resolved, noResult };
+}
 
-    await prisma.match.update({
-      where: { id: match.id },
-      data: { winnerTeam: winner, status: "COMPLETED" },
+/** Rescores every circle that has picks on the given matches. */
+async function rescoreCirclesFor(matchIds: string[]): Promise<number> {
+  if (matchIds.length === 0) return 0;
+  const rows = await prisma.vote.findMany({
+    where: { matchId: { in: matchIds } },
+    distinct: ["tournamentId"],
+    select: { tournamentId: true },
+  });
+  for (const r of rows) await recalculateTournamentScores(r.tournamentId);
+  return rows.length;
+}
+
+/** Circle status follows its season's matches: all upcoming, all finished, or in between. */
+async function updateCircleStatuses(): Promise<void> {
+  const seasons = await prisma.tournament.findMany({ distinct: ["season"], select: { season: true } });
+  for (const { season } of seasons) {
+    const counts = await prisma.match.groupBy({
+      by: ["status"],
+      where: { season },
+      _count: { _all: true },
     });
-    changedTournamentIds.add(match.tournamentId);
-  }
+    if (counts.length === 0) continue;
+    const total = counts.reduce((n, c) => n + c._count._all, 0);
+    const count = (s: MatchStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
+    const finished = count("COMPLETED") + count("NO_RESULT");
 
-  for (const tid of changedTournamentIds) {
-    await recalculateTournamentScores(tid);
+    let status: TournamentStatus = "ONGOING";
+    if (finished === total) status = "COMPLETED";
+    else if (count("UPCOMING") === total) status = "UPCOMING";
+
+    await prisma.tournament.updateMany({ where: { season, NOT: { status } }, data: { status } });
   }
 }
 
-function upsertArgs(tournamentId: string, fx: IplFixture, includeDisplayMeta: boolean) {
-  const meta = includeDisplayMeta
-    ? {
-        displayMeta:
-          fx.displayMeta != null
-            ? (fx.displayMeta as Prisma.InputJsonValue)
-            : Prisma.JsonNull,
-      }
-    : {};
-
-  return {
-    where: {
-      tournamentId_iplMatchId: {
-        tournamentId,
-        iplMatchId: fx.iplMatchId,
-      },
-    },
-    create: {
-      tournamentId,
-      iplMatchId: fx.iplMatchId,
-      matchDate: fx.matchDate,
-      venue: fx.venue ?? null,
-      team1: fx.team1,
-      team2: fx.team2,
-      ...meta,
-    },
-    update: {
-      matchDate: fx.matchDate,
-      venue: fx.venue ?? null,
-      team1: fx.team1,
-      team2: fx.team2,
-      ...meta,
-    },
-    select: { id: true },
-  };
+export async function syncResults(nowMs = Date.now()) {
+  const statusChanges = await reconcileStatuses(nowMs);
+  const { resolved, noResult } = isLocalDevMode()
+    ? { resolved: [] as string[], noResult: [] as string[] }
+    : await resolveResults(nowMs);
+  const rescoredCircles = await rescoreCirclesFor([...resolved, ...noResult]);
+  await updateCircleStatuses();
+  return { statusChanges, resolved: resolved.length, noResult: noResult.length, rescoredCircles };
 }
 
-/**
- * Fetches IPL fixtures once and upserts into every tournament in the list.
- * Reconciles match status (UPCOMING / LIVE / COMPLETED) from kickoff time so stale rows don’t stay “upcoming”.
- */
-export async function syncIplFixturesForTournamentIds(tournamentIds: string[]): Promise<void> {
-  const unique = [...new Set(tournamentIds.filter(Boolean))];
-  if (unique.length === 0) return;
+export type SyncJob = "all" | "fixtures" | "results";
 
-  const tournaments = await prisma.tournament.findMany({
-    where: { id: { in: unique } },
-    select: { id: true },
-  });
-  const ids = tournaments.map((t) => t.id);
-  if (ids.length === 0) return;
-
-  // Local dev mode works offline: seeded matches are the fixture list, and results come
-  // from the seed (or an owner setting them), never from the cricket APIs.
-  const offline = isLocalDevMode();
-  const fixtures = offline ? [] : await fetchIplFixtures();
-
-  const run = (includeDisplayMeta: boolean) => {
-    const ops: Promise<unknown>[] = [];
-    for (const tid of ids) {
-      for (const fx of fixtures) {
-        ops.push(prisma.match.upsert(upsertArgs(tid, fx, includeDisplayMeta)));
-      }
-    }
-    return Promise.all(ops);
-  };
-
-  try {
-    await run(!skipDisplayMetaColumn);
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const missingColumn =
-      msg.includes("displayMeta") &&
-      (msg.includes("does not exist") || msg.includes("Unknown column"));
-
-    if (missingColumn && !skipDisplayMetaColumn) {
-      skipDisplayMetaColumn = true;
-      console.warn(
-        "[sync] Match.displayMeta column missing. Run: npm run db:add-display-meta (or npm run db:migrate), then restart the dev server. Retrying upsert without displayMeta."
-      );
-      await run(false);
-    } else {
-      throw e;
-    }
-  }
-
-  await reconcileMatchStatusesForTournamentIds(ids);
-  if (!offline) await resolveCompletedWinnersForTournamentIds(ids);
-  await updateTournamentStatusesForIds(ids);
-}
-
-/**
- * Fetches IPL fixtures (RapidAPI or local JSON) and upserts them into one tournament.
- * Call only after verifying the user may access this tournament.
- */
-export async function upsertIplFixturesForTournament(tournamentId: string): Promise<void> {
-  await syncIplFixturesForTournamentIds([tournamentId]);
+export async function runScheduledSync(job: SyncJob = "all") {
+  const fixtures = job === "results" ? null : await syncFixtures();
+  const results = job === "fixtures" ? null : await syncResults();
+  return { job, fixtures, results };
 }

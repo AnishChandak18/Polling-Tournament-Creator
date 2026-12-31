@@ -4,28 +4,34 @@ import { getCurrentUserOrThrow } from "@/lib/currentUser";
 import { HttpError } from "@/services/server/api/errors";
 
 export async function createVoteForCurrentUser(input: {
+  tournamentId?: string;
   matchId?: string;
   teamVoted?: string;
 }) {
   const user = await getCurrentUserOrThrow();
-  const { matchId, teamVoted } = input;
+  const { tournamentId, matchId, teamVoted } = input;
 
-  if (!matchId || !teamVoted) {
-    throw new HttpError("matchId and teamVoted are required", 400);
+  if (!tournamentId || !matchId || !teamVoted) {
+    throw new HttpError("tournamentId, matchId and teamVoted are required", 400);
   }
 
-  // Only members (or the owner) of the match's circle may vote. Non-members get the
-  // same 404 as a missing match so circle/match ids can't be probed.
-  const match = await prisma.match.findFirst({
+  // Picks are per circle. Only members (or the owner) of the circle may pick, and only on
+  // a match of the circle's season. Anything else is the same 404 as a missing match, so
+  // circle and match ids can't be probed.
+  const circle = await prisma.tournament.findFirst({
     where: {
-      id: matchId,
-      tournament: {
-        OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }],
-      },
+      id: tournamentId,
+      OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }],
     },
-    select: { id: true, status: true, matchDate: true, team1: true, team2: true },
+    select: { id: true, season: true },
   });
-  if (!match) {
+  const match = circle
+    ? await prisma.match.findFirst({
+        where: { id: matchId, season: circle.season },
+        select: { id: true, status: true, matchDate: true, team1: true, team2: true },
+      })
+    : null;
+  if (!circle || !match) {
     throw new HttpError("Match not found", 404);
   }
 
@@ -39,12 +45,14 @@ export async function createVoteForCurrentUser(input: {
 
   const vote = await prisma.vote.upsert({
     where: {
-      matchId_userId: {
+      tournamentId_matchId_userId: {
+        tournamentId: circle.id,
         matchId: match.id,
         userId: user.id,
       },
     },
     create: {
+      tournamentId: circle.id,
       matchId: match.id,
       userId: user.id,
       teamVoted,

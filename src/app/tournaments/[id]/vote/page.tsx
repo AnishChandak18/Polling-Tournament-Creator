@@ -32,9 +32,12 @@ export default async function TournamentVotePage({
   const upcomingMatches = tournament.matches.filter(
     (m) => m.status === "UPCOMING" && !isKickoffPast(m.matchDate)
   );
-  /** Includes COMPLETED and stale UPCOMING (kickoff passed but sync not updated yet). */
+  /** Includes COMPLETED, NO_RESULT and stale UPCOMING (kickoff passed but sync not updated yet). */
   const completed = tournament.matches.filter(
-    (m) => m.status === "COMPLETED" || (m.status === "UPCOMING" && isKickoffPast(m.matchDate))
+    (m) =>
+      m.status === "COMPLETED" ||
+      m.status === "NO_RESULT" ||
+      (m.status === "UPCOMING" && isKickoffPast(m.matchDate))
   );
 
   type M = (typeof tournament.matches)[number];
@@ -49,6 +52,7 @@ export default async function TournamentVotePage({
           {ms.map((m) => (
             <MatchVoteCard
               key={m.id}
+              tournamentId={tournamentId}
               match={{
                 id: m.id,
                 team1: m.team1,

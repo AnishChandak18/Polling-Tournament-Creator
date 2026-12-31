@@ -29,7 +29,8 @@
     "db:local:seed": "node scripts/local-db.mjs seed",
     "db:local:reset": "node scripts/local-db.mjs reset",
     "db:local:studio": "dotenv -e .env.localdev -- prisma studio",
-    "db:local:wipe": "docker compose down -v"
+    "db:local:wipe": "docker compose down -v",
+    "sync:local": "node scripts/run-sync.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.2",

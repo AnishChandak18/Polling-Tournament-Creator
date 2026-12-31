@@ -181,7 +181,6 @@ export async function fetchRapidApiCompletedMatches(): Promise<RapidCompletedMat
     return [];
   }
 
-  console.log("[match-results] RapidAPI schedule API response (completed / winner inference)", json);
 
   const root = json as Record<string, unknown>;
   const inner =
@@ -227,6 +226,5 @@ export async function fetchRapidApiCompletedMatches(): Promise<RapidCompletedMat
   }
 
   const inferred = Array.from(out.values());
-  console.log("[match-results] RapidAPI schedule → inferred completed winners", inferred.length, inferred);
   return inferred;
 }

@@ -35,10 +35,13 @@ function venueLine(
 }
 
 export default function MatchVoteCard({
+  tournamentId,
   match,
   existingVoteTeam,
   canVote,
 }: {
+  /** The circle this pick is for (picks are per circle). */
+  tournamentId: string;
   match: {
     id: string;
     team1: string;
@@ -60,6 +63,7 @@ export default function MatchVoteCard({
   const kickoffPast = new Date(match.matchDate).getTime() < Date.now();
   const isFinished =
     match.status === "COMPLETED" ||
+    match.status === "NO_RESULT" ||
     (match.status === "UPCOMING" && kickoffPast);
   const isLive = match.status === "LIVE";
   const topLine = formatMatchTopLine(match, meta, { kickoffPast });
@@ -81,7 +85,7 @@ export default function MatchVoteCard({
     setError(null);
 
     try {
-      await submitVote({ matchId: match.id, teamVoted });
+      await submitVote({ tournamentId, matchId: match.id, teamVoted });
       await router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error");
@@ -191,7 +195,11 @@ export default function MatchVoteCard({
                 Result
               </p>
               <p className="mt-1 font-headline text-sm font-black uppercase tracking-tight text-primary">
-                {winnerLabel ? `${winnerLabel} won` : "Result pending"}
+                {winnerLabel
+                  ? `${winnerLabel} won`
+                  : match.status === "NO_RESULT"
+                    ? "No result"
+                    : "Result pending"}
               </p>
             </div>
             {existingVoteTeam ? (

@@ -1,36 +1,28 @@
 import { prisma } from "@/lib/prisma";
 
+/** Recomputes every member's score in one circle: one point per pick that matched the winner. */
 export async function recalculateTournamentScores(tournamentId: string) {
-  const completedMatches = await prisma.match.findMany({
-    where: { tournamentId, status: "COMPLETED", winnerTeam: { not: null } },
-    select: { id: true, winnerTeam: true },
-  });
-
-  const winnerByMatchId = new Map(
-    completedMatches.map((m) => [m.id, m.winnerTeam as string])
-  );
-
   const votes = await prisma.vote.findMany({
-    where: { matchId: { in: completedMatches.map((m) => m.id) } },
-    select: { userId: true, matchId: true, teamVoted: true },
+    where: { tournamentId, match: { winnerTeam: { not: null } } },
+    select: { userId: true, teamVoted: true, match: { select: { winnerTeam: true } } },
   });
 
   const scoreByUserId = new Map<string, number>();
   for (const v of votes) {
-    const winner = winnerByMatchId.get(v.matchId);
-    if (!winner) continue;
-    if (v.teamVoted === winner) {
+    if (v.teamVoted === v.match.winnerTeam) {
       scoreByUserId.set(v.userId, (scoreByUserId.get(v.userId) ?? 0) + 1);
     }
   }
 
   const members = await prisma.tournamentMember.findMany({
     where: { tournamentId },
-    select: { id: true, userId: true },
+    select: { id: true, userId: true, score: true },
   });
 
+  const changed = members.filter((m) => m.score !== (scoreByUserId.get(m.userId) ?? 0));
+  if (changed.length === 0) return;
   await prisma.$transaction(
-    members.map((m) =>
+    changed.map((m) =>
       prisma.tournamentMember.update({
         where: { id: m.id },
         data: { score: scoreByUserId.get(m.userId) ?? 0 },
@@ -38,4 +30,3 @@ export async function recalculateTournamentScores(tournamentId: string) {
     )
   );
 }
-
