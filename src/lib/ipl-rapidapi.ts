@@ -1,230 +1,281 @@
 /**
- * RapidAPI — "Cricbuzz Cricket" (cricbuzz-cricket.p.rapidapi.com).
+ * RapidAPI — "Cricbuzz Cricket" (cricbuzz-cricket.p.rapidapi.com). The primary provider:
+ * fixtures, results and the live scorecard all use Cricbuzz match ids.
  *
  * Required: RAPIDAPI_KEY
- * Optional overrides:
+ * Optional:
  * - RAPIDAPI_HOST — base URL (default https://cricbuzz-cricket.p.rapidapi.com)
- * - RAPIDAPI_SCHEDULE_URL — full schedule URL (overrides host + path)
- * - RAPIDAPI_SCHEDULE_PATH — path only (default /schedule/v1/league)
- * - RAPIDAPI_SCOREBOARD_URL + RAPIDAPI_COMMENTARY_URL — legacy full URLs; use {matchId} in path/query
+ * - RAPIDAPI_IPL_SERIES_ID — Cricbuzz series id(s), comma separated (e.g. 9241 for IPL 2026).
+ *   Without it the IPL series is looked up by name in /series/v1/league.
+ * - RAPIDAPI_SCOREBOARD_URL + RAPIDAPI_COMMENTARY_URL — full URLs with {matchId}, for another API.
  *
  * X-RapidAPI-Host is taken from each request URL hostname.
  */
 
-import { extractCandidates } from "@/lib/ipl-payload";
-
 const DEFAULT_RAPIDAPI_HOST = "https://cricbuzz-cricket.p.rapidapi.com";
-const DEFAULT_SCHEDULE_PATH = "/schedule/v1/league";
+
+/** How long a discovered series id list is reused before /series/v1/league is asked again. */
+const SERIES_LOOKUP_TTL_MS = 6 * 60 * 60 * 1000;
 
 export type RapidCompletedMatch = {
   matchId: string;
   winnerTeamName: string;
 };
 
-export function getRapidApiScheduleConfig(): { key: string; scheduleUrl: URL } | null {
-  const key = process.env.RAPIDAPI_KEY?.trim();
-  if (!key) return null;
-  const rawUrl = process.env.RAPIDAPI_SCHEDULE_URL?.trim();
-  if (rawUrl) {
-    try {
-      return { key, scheduleUrl: new URL(rawUrl) };
-    } catch {
-      return null;
-    }
-  }
-  const host = (process.env.RAPIDAPI_HOST?.trim() || DEFAULT_RAPIDAPI_HOST).replace(/\/$/, "");
-  const path = process.env.RAPIDAPI_SCHEDULE_PATH?.trim() || DEFAULT_SCHEDULE_PATH;
-  try {
-    const scheduleUrl = new URL(path.startsWith("/") ? `${host}${path}` : `${host}/${path}`);
-    return { key, scheduleUrl };
-  } catch {
-    return null;
+type Json = Record<string, unknown>;
+
+function rapidKey() {
+  return process.env.RAPIDAPI_KEY?.trim() || null;
+}
+
+function rapidBase() {
+  return (process.env.RAPIDAPI_HOST?.trim() || DEFAULT_RAPIDAPI_HOST).replace(/\/$/, "");
+}
+
+export function isRapidApiConfigured() {
+  return rapidKey() !== null;
+}
+
+function str(v: unknown): string | null {
+  if (typeof v === "string" && v.trim()) return v.trim();
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  return null;
+}
+
+class RapidApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
   }
 }
 
-export function getRapidApiLiveConfig(
-  matchId: string
-): { key: string; scoreboardUrl: URL; commentaryUrl: URL } | null {
-  const key = process.env.RAPIDAPI_KEY?.trim();
-  if (!key) return null;
-
-  const scoreOverride = process.env.RAPIDAPI_SCOREBOARD_URL?.trim();
-  const commOverride = process.env.RAPIDAPI_COMMENTARY_URL?.trim();
-
-  if (scoreOverride && commOverride) {
-    try {
-      const scoreboardUrl = new URL(
-        scoreOverride.replace(/\{matchId\}/gi, matchId).replace(/\{matchid\}/gi, matchId)
-      );
-      const commentaryUrl = new URL(
-        commOverride.replace(/\{matchId\}/gi, matchId).replace(/\{matchid\}/gi, matchId)
-      );
-      return { key, scoreboardUrl, commentaryUrl };
-    } catch {
-      /* fall through to defaults */
-    }
-  }
-
-  const base = (process.env.RAPIDAPI_HOST?.trim() || DEFAULT_RAPIDAPI_HOST).replace(/\/$/, "");
-  const sid = encodeURIComponent(matchId);
-  try {
-    const scoreboardUrl = new URL(`${base}/mcenter/v1/${sid}/hscard`);
-    const commentaryUrl = new URL(`${base}/mcenter/v1/${sid}/hcomm`);
-    return { key, scoreboardUrl, commentaryUrl };
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchJsonFromRapidApi(scheduleUrl: URL, key: string): Promise<unknown> {
-  const res = await fetch(scheduleUrl.toString(), {
+export async function fetchJsonFromRapidApi(url: URL, key: string): Promise<unknown> {
+  const res = await fetch(url.toString(), {
     method: "GET",
     headers: {
       "X-RapidAPI-Key": key,
-      "X-RapidAPI-Host": scheduleUrl.hostname,
+      "X-RapidAPI-Host": url.hostname,
     },
     next: { revalidate: 0 },
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`RapidAPI request failed: ${res.status} ${text.slice(0, 200)}`);
+    throw new RapidApiError(`RapidAPI ${url.pathname} failed: ${res.status} ${text.slice(0, 200)}`, res.status);
   }
+  return res.json();
+}
 
-  const json: unknown = await res.json();
+async function rapidGet(path: string): Promise<unknown> {
+  const key = rapidKey();
+  if (!key) throw new Error("RAPIDAPI_KEY is not set");
+  return fetchJsonFromRapidApi(new URL(`${rapidBase()}${path}`), key);
+}
 
-  return json;
+// ---------------------------------------------------------------------------
+// Series discovery
+
+const IPL_NAME = /indian premier league/i;
+
+/**
+ * Cricbuzz ids of the men's IPL series for `fromYear` and later, from a /series/v1/league
+ * payload (`seriesMapProto[].series[] { id, name }`). Walks the payload, so a wrapper
+ * change does not break it.
+ */
+export function pickIplSeriesIds(payload: unknown, fromYear: number): string[] {
+  const found = new Map<string, number>();
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 6 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const item of v) walk(item, depth + 1);
+      return;
+    }
+    const o = v as Json;
+    const id = str(o.id) ?? str(o.seriesId);
+    const name = str(o.name) ?? str(o.seriesName);
+    if (id && name && IPL_NAME.test(name) && !/women/i.test(name)) {
+      const year = Number(name.match(/\b(20\d{2})\b/)?.[1]);
+      if (year >= fromYear) found.set(id, year);
+    }
+    for (const child of Object.values(o)) walk(child, depth + 1);
+  };
+  walk(payload, 0);
+  return [...found.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+}
+
+let seriesCache: { at: number; ids: string[] } | null = null;
+
+/** IPL series to sync: the env override, else this year's and any later season listed. */
+async function iplSeriesIds(): Promise<string[]> {
+  const fromEnv = (process.env.RAPIDAPI_IPL_SERIES_ID ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => /^\d+$/.test(s));
+  if (fromEnv.length) return fromEnv;
+
+  if (seriesCache && Date.now() - seriesCache.at < SERIES_LOOKUP_TTL_MS) return seriesCache.ids;
+  const ids = pickIplSeriesIds(await rapidGet("/series/v1/league"), new Date().getUTCFullYear());
+  seriesCache = { at: Date.now(), ids };
+  return ids;
+}
+
+/** Test hook: forget the discovered series ids. */
+export function resetRapidApiSeriesCache() {
+  seriesCache = null;
+}
+
+// ---------------------------------------------------------------------------
+// Match lists
+
+/**
+ * Every `matchInfo` object in a Cricbuzz payload, whatever wraps it:
+ * /series/v1/{id} (`matchDetails[].matchDetailsMap.match[].matchInfo`), schedules
+ * (`…matchScheduleList[].matchInfo[]`) or match lists (`…seriesAdWrapper.matches[].matchInfo`).
+ * A `seriesName` on the wrapper is copied onto its matches when they lack one.
+ * De-duplicated by matchId.
+ */
+export function collectMatchInfos(payload: unknown): Json[] {
+  const out = new Map<string, Json>();
+  const add = (mi: unknown, seriesName: string | null) => {
+    if (!mi || typeof mi !== "object" || Array.isArray(mi)) return;
+    const row = mi as Json;
+    const id = str(row.matchId) ?? str(row.id);
+    if (!id || out.has(id)) return;
+    out.set(id, seriesName && !str(row.seriesName) ? { ...row, seriesName } : row);
+  };
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 10 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const item of v) walk(item, depth + 1);
+      return;
+    }
+    const o = v as Json;
+    if ("matchInfo" in o) {
+      const seriesName = str(o.seriesName);
+      if (Array.isArray(o.matchInfo)) for (const mi of o.matchInfo) add(mi, seriesName);
+      else add(o.matchInfo, seriesName);
+    }
+    for (const [k, child] of Object.entries(o)) {
+      if (k !== "matchInfo") walk(child, depth + 1);
+    }
+  };
+  walk(payload, 0);
+  return [...out.values()];
+}
+
+/** All IPL matches Cricbuzz lists for the season(s) being synced: one call per series. */
+export async function fetchIplMatchInfosFromRapidApi(): Promise<Json[]> {
+  const seriesIds = await iplSeriesIds();
+  if (seriesIds.length === 0) {
+    throw new Error(
+      "No IPL series found in /series/v1/league; set RAPIDAPI_IPL_SERIES_ID to the Cricbuzz series id"
+    );
+  }
+  const rows: Json[] = [];
+  for (const id of seriesIds) {
+    const payload = await rapidGet(`/series/v1/${encodeURIComponent(id)}`);
+    rows.push(...collectMatchInfos(payload).filter((m) => !str(m.seriesId) || str(m.seriesId) === id));
+  }
+  return rows;
+}
+
+function normalize(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/**
+ * Finished matches with their result line ("Mumbai Indians won by 5 wkts", "No result").
+ * Cricbuzz marks them with state "Complete" (or "Abandon"); the status text names the
+ * winner, which the sync maps onto team1/team2.
+ */
+export function completedFromMatchInfos(rows: Json[]): RapidCompletedMatch[] {
+  const out: RapidCompletedMatch[] = [];
+  for (const row of rows) {
+    const matchId = str(row.matchId) ?? str(row.id);
+    const state = normalize(str(row.state) ?? "");
+    const done = state.includes("complete") || state.includes("result") || state.includes("abandon");
+    if (!matchId || !done) continue;
+    const text = str(row.winnerTeamName) ?? str(row.winningTeam) ?? str(row.status);
+    if (text) out.push({ matchId, winnerTeamName: text });
+  }
+  return out;
+}
+
+/** Results for the synced IPL series, from the same one-call-per-series list as fixtures. */
+export async function fetchRapidApiCompletedMatches(): Promise<RapidCompletedMatch[]> {
+  if (!isRapidApiConfigured()) return [];
+  return completedFromMatchInfos(await fetchIplMatchInfosFromRapidApi());
+}
+
+// ---------------------------------------------------------------------------
+// Live scorecard + commentary
+
+/**
+ * Match-centre endpoints. `scard` / `comm` are the documented ones for every match;
+ * `hscard` / `hcomm` (The Hundred) are only tried when those fail.
+ */
+const SCORECARD_PATHS = ["scard", "hscard"];
+const COMMENTARY_PATHS = ["comm", "hcomm"];
+
+function liveUrlsFromEnv(matchId: string): { scoreboard: URL; commentary: URL } | null {
+  const score = process.env.RAPIDAPI_SCOREBOARD_URL?.trim();
+  const comm = process.env.RAPIDAPI_COMMENTARY_URL?.trim();
+  if (!score || !comm) return null;
+  try {
+    return {
+      scoreboard: new URL(score.replace(/\{matchId\}/gi, matchId)),
+      commentary: new URL(comm.replace(/\{matchId\}/gi, matchId)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tries each URL until one answers. Only a missing endpoint (4xx other than auth and
+ * rate limits) moves on to the next, so a quota error never costs a second call.
+ */
+async function firstThatAnswers(urls: URL[], key: string): Promise<unknown | null> {
+  for (const url of urls) {
+    try {
+      return await fetchJsonFromRapidApi(url, key);
+    } catch (e) {
+      console.warn("[rapidapi]", e instanceof Error ? e.message : e);
+      const status = e instanceof RapidApiError ? e.status : 0;
+      const endpointMissing = status >= 400 && status < 500 && ![401, 403, 429].includes(status);
+      if (!endpointMissing) return null;
+    }
+  }
+  return null;
+}
+
+function liveUrls(matchId: string) {
+  const custom = liveUrlsFromEnv(matchId);
+  const base = `${rapidBase()}/mcenter/v1/${encodeURIComponent(matchId)}`;
+  return {
+    scoreboard: custom ? [custom.scoreboard] : SCORECARD_PATHS.map((p) => new URL(`${base}/${p}`)),
+    commentary: custom ? [custom.commentary] : COMMENTARY_PATHS.map((p) => new URL(`${base}/${p}`)),
+  };
+}
+
+/** Scorecard only: what the results job needs, at one call per match. */
+export async function fetchRapidApiScoreboard(matchId: string): Promise<unknown | null> {
+  const key = rapidKey();
+  return key ? firstThatAnswers(liveUrls(matchId).scoreboard, key) : null;
 }
 
 export async function fetchRapidApiMatchLive(matchId: string): Promise<{
   scoreboard: unknown | null;
   commentary: unknown | null;
 }> {
-  const cfg = getRapidApiLiveConfig(matchId);
-  if (!cfg) return { scoreboard: null, commentary: null };
-
+  const key = rapidKey();
+  if (!key) return { scoreboard: null, commentary: null };
+  const urls = liveUrls(matchId);
   const [scoreboard, commentary] = await Promise.all([
-    fetchJsonFromRapidApi(cfg.scoreboardUrl, cfg.key).catch(() => null),
-    fetchJsonFromRapidApi(cfg.commentaryUrl, cfg.key).catch(() => null),
+    firstThatAnswers(urls.scoreboard, key),
+    firstThatAnswers(urls.commentary, key),
   ]);
-
   return { scoreboard, commentary };
-}
-
-function normalizeRapidName(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-function matchIdFromRow(m: Record<string, unknown>): string | null {
-  const matchId =
-    (typeof m.matchId === "number" && String(m.matchId)) ||
-    (typeof m.matchId === "string" && m.matchId) ||
-    (typeof m.id === "number" && String(m.id)) ||
-    (typeof m.id === "string" && m.id) ||
-    null;
-  return matchId;
-}
-
-function addCompletedFromMatchRow(m: unknown, out: Map<string, RapidCompletedMatch>) {
-  if (!m || typeof m !== "object") return;
-  const row = m as Record<string, unknown>;
-  const matchId = matchIdFromRow(row);
-  if (!matchId) return;
-
-  const state = typeof row.state === "string" ? row.state : "";
-  const status = typeof row.status === "string" ? row.status : "";
-  const stateLooksComplete =
-    normalizeRapidName(state).includes("complete") ||
-    normalizeRapidName(state).includes("result");
-  if (!stateLooksComplete) return;
-
-  const candidates = [
-    typeof row.winnerTeamName === "string" ? row.winnerTeamName : null,
-    typeof row.winningTeam === "string" ? row.winningTeam : null,
-    typeof row.winner === "string" ? row.winner : null,
-    status,
-  ].filter(Boolean) as string[];
-
-  const winner =
-    candidates.find((c) => {
-      const n = normalizeRapidName(c);
-      return (
-        n.includes(" won ") ||
-        n.endsWith(" won") ||
-        n.includes(" beat ") ||
-        n.includes(" defeated ")
-      );
-    }) ?? candidates[0];
-
-  if (!winner || !winner.trim()) return;
-  out.set(matchId, { matchId, winnerTeamName: winner.trim() });
-}
-
-/**
- * Pulls completed matches from schedule endpoint with inferred winner names.
- * Useful for backfilling historical results without N scoreboard calls.
- */
-export async function fetchRapidApiCompletedMatches(): Promise<RapidCompletedMatch[]> {
-  const cfg = getRapidApiScheduleConfig();
-  if (!cfg) return [];
-
-  const json = await fetchJsonFromRapidApi(cfg.scheduleUrl, cfg.key).catch((err) => {
-    console.warn("[match-results] RapidAPI schedule fetch failed (completed matches)", err);
-    return null;
-  });
-  if (json == null) {
-    console.warn("[match-results] RapidAPI schedule: no JSON (completed matches)");
-    return [];
-  }
-  if (typeof json !== "object") {
-    console.warn("[match-results] RapidAPI schedule: unexpected body type", typeof json, json);
-    return [];
-  }
-
-
-  const root = json as Record<string, unknown>;
-  const inner =
-    root?.response && typeof root.response === "object"
-      ? (root.response as Record<string, unknown>)
-      : root;
-  const schedules = inner?.schedules;
-
-  const out = new Map<string, RapidCompletedMatch>();
-
-  if (Array.isArray(schedules)) {
-    for (const sch of schedules) {
-      const wrappers = sch as Record<string, unknown>;
-      const scheduleWrapper = wrappers?.scheduleAdWrapper as Record<string, unknown> | undefined;
-      const matchScheduleList = scheduleWrapper?.matchScheduleList;
-      if (!Array.isArray(matchScheduleList)) continue;
-
-      for (const ms of matchScheduleList) {
-        const msObj = ms as Record<string, unknown>;
-        const matchInfo = msObj.matchInfo;
-        if (!Array.isArray(matchInfo)) continue;
-
-        for (const mi of matchInfo) {
-          addCompletedFromMatchRow(mi, out);
-        }
-      }
-    }
-  }
-
-  const flatCandidates = extractCandidates(json);
-  if (flatCandidates) {
-    for (const item of flatCandidates) {
-      const i = item as Record<string, unknown>;
-      const matchInfo = i.matchInfo;
-      if (Array.isArray(matchInfo)) {
-        for (const mi of matchInfo) {
-          addCompletedFromMatchRow(mi, out);
-        }
-      } else {
-        addCompletedFromMatchRow(item, out);
-      }
-    }
-  }
-
-  const inferred = Array.from(out.values());
-  return inferred;
 }

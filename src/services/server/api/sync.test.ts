@@ -6,15 +6,15 @@ const prismaMock = vi.hoisted(() => ({
   tournament: { findMany: vi.fn(), updateMany: vi.fn() },
 }));
 const rapid = vi.hoisted(() => ({
-  fetchRapidApiCompletedMatches: vi.fn(),
-  fetchRapidApiMatchLive: vi.fn(),
+  fetchCompletedMatches: vi.fn(),
+  fetchMatchScoreboard: vi.fn(),
 }));
 const recalc = vi.hoisted(() => vi.fn());
 const localDev = vi.hoisted(() => ({ isLocalDevMode: vi.fn(() => false) }));
 const ipl = vi.hoisted(() => ({ fetchIplFixtures: vi.fn() }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
-vi.mock("@/lib/ipl-rapidapi", () => rapid);
+vi.mock("@/lib/match-feed", () => rapid);
 vi.mock("@/lib/leaderboard", () => ({ recalculateTournamentScores: recalc }));
 vi.mock("@/lib/local-dev", () => localDev);
 vi.mock("@/lib/ipl", () => ipl);
@@ -41,15 +41,15 @@ describe("syncResults", () => {
     localDev.isLocalDevMode.mockReturnValue(false);
     prismaMock.tournament.findMany.mockResolvedValue([]);
     prismaMock.vote.findMany.mockResolvedValue([{ tournamentId: "c1" }, { tournamentId: "c2" }]);
-    rapid.fetchRapidApiCompletedMatches.mockResolvedValue([]);
-    rapid.fetchRapidApiMatchLive.mockResolvedValue({ scoreboard: null, commentary: null });
+    rapid.fetchCompletedMatches.mockResolvedValue([]);
+    rapid.fetchMatchScoreboard.mockResolvedValue(null);
   });
 
   it("makes no cricket API call when no finished match is waiting for a result", async () => {
     matchesQueries({ pending: [] });
     const out = await syncResults(NOW);
-    expect(rapid.fetchRapidApiCompletedMatches).not.toHaveBeenCalled();
-    expect(rapid.fetchRapidApiMatchLive).not.toHaveBeenCalled();
+    expect(rapid.fetchCompletedMatches).not.toHaveBeenCalled();
+    expect(rapid.fetchMatchScoreboard).not.toHaveBeenCalled();
     expect(out).toMatchObject({ resolved: 0, noResult: 0, rescoredCircles: 0 });
   });
 
@@ -65,7 +65,7 @@ describe("syncResults", () => {
 
   it("records a winner from the schedule and rescores every circle that picked on it", async () => {
     matchesQueries({ pending: [pendingMatch] });
-    rapid.fetchRapidApiCompletedMatches.mockResolvedValue([
+    rapid.fetchCompletedMatches.mockResolvedValue([
       { matchId: "111", winnerTeamName: "Mumbai Indians won by 6 wkts" },
     ]);
 
@@ -75,14 +75,14 @@ describe("syncResults", () => {
       where: { id: "m1" },
       data: { winnerTeam: "Mumbai Indians", status: "COMPLETED" },
     });
-    expect(rapid.fetchRapidApiMatchLive).not.toHaveBeenCalled();
+    expect(rapid.fetchMatchScoreboard).not.toHaveBeenCalled();
     expect(recalc.mock.calls.map((c) => c[0])).toEqual(["c1", "c2"]);
     expect(out).toMatchObject({ resolved: 1, noResult: 0, rescoredCircles: 2 });
   });
 
   it("marks a washed-out match NO_RESULT instead of retrying it", async () => {
     matchesQueries({ pending: [pendingMatch] });
-    rapid.fetchRapidApiCompletedMatches.mockResolvedValue([{ matchId: "111", winnerTeamName: "No result" }]);
+    rapid.fetchCompletedMatches.mockResolvedValue([{ matchId: "111", winnerTeamName: "No result" }]);
 
     const out = await syncResults(NOW);
 
@@ -92,14 +92,11 @@ describe("syncResults", () => {
 
   it("leaves a match alone (for the next run) when the result is not out yet", async () => {
     matchesQueries({ pending: [pendingMatch] });
-    rapid.fetchRapidApiMatchLive.mockResolvedValue({
-      scoreboard: { status: "Chennai Super Kings won the toss and opted to bat" },
-      commentary: null,
-    });
+    rapid.fetchMatchScoreboard.mockResolvedValue({ status: "Chennai Super Kings won the toss and opted to bat" });
 
     const out = await syncResults(NOW);
 
-    expect(rapid.fetchRapidApiMatchLive).toHaveBeenCalledTimes(1);
+    expect(rapid.fetchMatchScoreboard).toHaveBeenCalledTimes(1);
     expect(prismaMock.match.update).not.toHaveBeenCalled();
     expect(out).toMatchObject({ resolved: 0, noResult: 0, rescoredCircles: 0 });
   });
@@ -122,8 +119,8 @@ describe("syncResults", () => {
     localDev.isLocalDevMode.mockReturnValue(true);
     matchesQueries({ pending: [pendingMatch] });
     await syncResults(NOW);
-    expect(rapid.fetchRapidApiCompletedMatches).not.toHaveBeenCalled();
-    expect(rapid.fetchRapidApiMatchLive).not.toHaveBeenCalled();
+    expect(rapid.fetchCompletedMatches).not.toHaveBeenCalled();
+    expect(rapid.fetchMatchScoreboard).not.toHaveBeenCalled();
   });
 });
 
@@ -136,12 +133,29 @@ describe("syncFixtures", () => {
       { iplMatchId: "1", matchDate: new Date("2027-03-25T14:00:00Z"), team1: "A", team2: "B", venue: "V" },
     ]);
     prismaMock.match.upsert.mockResolvedValue({ id: "x" });
+    prismaMock.match.findMany.mockResolvedValue([{ iplMatchId: "2" }]);
 
     await syncFixtures();
 
     const args = prismaMock.match.upsert.mock.calls[0][0];
     expect(args.where).toEqual({ iplMatchId: "1" });
     expect(args.create).toMatchObject({ iplMatchId: "1", season: "2027", team1: "A", team2: "B" });
+  });
+
+  it("refuses a schedule from the other provider for a season that already has matches", async () => {
+    localDev.isLocalDevMode.mockReturnValue(false);
+    ipl.fetchIplFixtures.mockResolvedValue([
+      {
+        iplMatchId: "0b0c7e2a-5d0e-4c1b-9a51-1d2f3e4a5b6c",
+        matchDate: new Date("2027-03-25T14:00:00Z"),
+        team1: "A",
+        team2: "B",
+      },
+    ]);
+    prismaMock.match.findMany.mockResolvedValue([{ iplMatchId: "118000" }, { iplMatchId: "ipl-demo-1" }]);
+
+    await expect(syncFixtures()).rejects.toThrow(/other cricket API/);
+    expect(prismaMock.match.upsert).not.toHaveBeenCalled();
   });
 
   it("does nothing offline in local dev mode", async () => {

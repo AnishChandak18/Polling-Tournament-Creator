@@ -1,52 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-
-function pickScoreText(scoreboard) {
-  if (!scoreboard || typeof scoreboard !== "object") return null;
-  let s = scoreboard;
-  if (s.response && typeof s.response === "object") {
-    s = s.response;
-  }
-  const textKeys = ["score", "scoreText", "status", "result", "state"];
-  for (const key of textKeys) {
-    const v = s[key];
-    if (typeof v === "string" && v.trim()) return v.trim();
-  }
-  const asJson = JSON.stringify(s);
-  return asJson.length > 6 ? asJson.slice(0, 280) : null;
-}
-
-function pickCommentaryItems(commentary) {
-  if (!commentary || typeof commentary !== "object") return [];
-  const candidates = [
-    commentary.commentaryList,
-    commentary.commentary,
-    commentary.response?.commentaryList,
-    commentary.response?.commentary,
-    commentary.data?.commentaryList,
-    commentary.data?.commentary,
-  ];
-  const arr = candidates.find(Array.isArray);
-  if (!Array.isArray(arr)) return [];
-  return arr
-    .map((item) => {
-      if (!item || typeof item !== "object") return null;
-      const text =
-        item.commText ?? item.commentary ?? item.text ?? item.msg ?? item.event ?? null;
-      if (typeof text !== "string" || !text.trim()) return null;
-      const over = item.overNumber ?? item.over ?? item.ballNbr ?? item.ballNumber ?? null;
-      return { text: text.trim(), over: over != null ? String(over) : null };
-    })
-    .filter(Boolean)
-    .slice(0, 24);
-}
-
-function extractInningsScores(raw) {
-  if (!raw) return [];
-  const m = raw.match(/(\d+\/\d+)/g);
-  return m || [];
-}
+import {
+  formatInnings,
+  inningsForTeam,
+  parseCommentary,
+  parseInnings,
+  parseStatusLine,
+} from "@/lib/live-score";
 
 function feedVariant(text) {
   const u = text.toUpperCase();
@@ -93,18 +54,13 @@ export default function LiveArenaClient({ matchId, team1, team2 }) {
     };
   }, [matchId]);
 
-  const scoreLine = useMemo(
-    () => pickScoreText(payload?.live?.scoreboard ?? payload?.live),
-    [payload]
-  );
-  const commentaryItems = useMemo(
-    () => pickCommentaryItems(payload?.live?.commentary ?? payload?.live),
-    [payload]
-  );
+  const scoreboard = payload?.live?.scoreboard ?? null;
+  const statusLine = useMemo(() => parseStatusLine(scoreboard), [scoreboard]);
+  const innings = useMemo(() => parseInnings(scoreboard), [scoreboard]);
+  const commentaryItems = useMemo(() => parseCommentary(payload?.live?.commentary), [payload]);
 
-  const scores = extractInningsScores(scoreLine);
-  const scoreA = scores[0] ?? "—";
-  const scoreB = scores[1] ?? "—";
+  const inn1 = team1 ? inningsForTeam(innings, team1) : null;
+  const inn2 = team2 ? inningsForTeam(innings, team2) : null;
   const t1 = team1?.slice(0, 18) ?? "Team A";
   const t2 = team2?.slice(0, 18) ?? "Team B";
 
@@ -115,14 +71,14 @@ export default function LiveArenaClient({ matchId, team1, team2 }) {
         <div className="absolute right-0 top-0 p-3">
           <span className="flex items-center gap-2 rounded border border-error/20 bg-error/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-error">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-error" />
-            LIVE: INNINGS 2
+            {innings.length ? `LIVE: INNINGS ${innings.length}` : "LIVE"}
           </span>
         </div>
         <div className="relative z-10 flex flex-col items-center justify-between gap-8 md:flex-row">
           <div className="flex-1 text-center">
             <div className="mb-1 font-headline text-xs uppercase tracking-widest text-zinc-500">{t1}</div>
-            <div className="font-headline text-4xl font-black italic text-on-surface md:text-5xl">{scoreA}</div>
-            <div className="mt-1 text-[10px] uppercase text-zinc-500">20.0 Overs (Target 194)</div>
+            <div className="font-headline text-4xl font-black italic text-on-surface md:text-5xl">{formatInnings(inn1)}</div>
+            <div className="mt-1 text-[10px] uppercase text-zinc-500">{inn1?.overs ? `${inn1.overs} overs` : "\u00a0"}</div>
           </div>
           <div className="flex flex-col items-center">
             <div className="h-12 w-px bg-gradient-to-b from-transparent via-primary/30 to-transparent" />
@@ -131,15 +87,15 @@ export default function LiveArenaClient({ matchId, team1, team2 }) {
           </div>
           <div className="flex-1 text-center">
             <div className="mb-1 font-headline text-xs uppercase tracking-widest text-zinc-500">{t2}</div>
-            <div className="font-headline text-4xl font-black italic text-primary md:text-5xl">{scoreB}</div>
-            <div className="mt-1 text-[10px] font-bold uppercase tracking-tighter text-primary/60">
-              Requires 40 from 11 balls
-            </div>
+            <div className="font-headline text-4xl font-black italic text-primary md:text-5xl">{formatInnings(inn2)}</div>
+            <div className="mt-1 text-[10px] uppercase text-zinc-500">{inn2?.overs ? `${inn2.overs} overs` : "\u00a0"}</div>
           </div>
         </div>
-        <div className="relative mt-8 h-1.5 overflow-hidden rounded-full bg-zinc-900">
-          <div className="absolute left-0 top-0 h-full w-[82%] bg-primary shadow-[0_0_10px_#ffe792]" />
-        </div>
+        {statusLine && (
+          <p className="relative z-10 mt-6 text-center text-xs font-bold uppercase tracking-widest text-primary/80">
+            {statusLine}
+          </p>
+        )}
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -261,12 +217,6 @@ export default function LiveArenaClient({ matchId, team1, team2 }) {
                   </div>
                 );
               })
-            )}
-            {scoreLine && (
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/80 p-3">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Raw scoreboard</p>
-                <p className="mt-2 font-headline text-xs font-bold text-on-surface">{scoreLine}</p>
-              </div>
             )}
           </div>
         </div>
