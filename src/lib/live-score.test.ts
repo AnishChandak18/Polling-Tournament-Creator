@@ -5,6 +5,7 @@ import { inferWinnerFromScoreboard } from "@/lib/match-result";
 import {
   formatInnings,
   inningsForTeam,
+  commentaryKind,
   parseCommentary,
   parseInnings,
   parseMiniscore,
@@ -43,13 +44,29 @@ describe("Cricbuzz scard", () => {
 describe("parseCommentary", () => {
   it("reads commentaryList and fills in bold placeholders", () => {
     expect(parseCommentary(comm)).toEqual([
-      { text: "Narine to Kohli, FOUR, driven through the covers", over: "16.2" },
-      { text: "Strategic timeout", over: null },
+      { text: "Narine to Kohli, FOUR, driven through the covers", over: "16.2", kind: "boundary" },
+      { text: "Strategic timeout", over: null, kind: "other" },
     ]);
   });
 
   it("is empty without a commentary payload", () => {
     expect(parseCommentary(null)).toEqual([]);
+  });
+});
+
+describe("commentaryKind", () => {
+  it("trusts the Cricbuzz event tag", () => {
+    expect(commentaryKind("Bumrah to Head, out Caught by Pant", "WICKET")).toBe("wicket");
+    expect(commentaryKind("Bumrah to Head, SIX", "SIX")).toBe("boundary");
+    expect(commentaryKind("Bumrah to Head, FOUR, brings up fifty", "FOUR,FIFTY")).toBe("boundary");
+    expect(commentaryKind("Out of the attack after this over", "over-break")).toBe("other");
+  });
+
+  it("falls back to whole words in the text", () => {
+    expect(commentaryKind("Bumrah to Head, out Caught by Pant", "NONE")).toBe("wicket");
+    expect(commentaryKind("Bumrah to Head, FOUR, through cover")).toBe("boundary");
+    expect(commentaryKind("Bumrah to Head, no run, played without a shot")).toBe("other");
+    expect(commentaryKind("Fourth over of the spell")).toBe("other");
   });
 });
 
